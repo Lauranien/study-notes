@@ -341,7 +341,7 @@ function makeDrive(){
  async function pageDocs(pid){return (await allDocs()).filter(d=>d&&d.kind==='ink'&&d.page===pid)}
  async function readPage(pid){const x=await pageDocs(pid),head=x.find(d=>d.k===0);if(!head)return null;const parts=x.filter(d=>d.rev===head.rev).sort((a,b)=>a.k-b.k);
   if(parts.length!==head.n)return undefined;// mid-write: not ready
-  return {kind:'inkpage',nb:head.nb,page:pid,rev:head.rev,s:parts.flatMap(d=>d.s||[]),t:head.t||[]}}
+  return {kind:'inkpage',nb:head.nb,page:pid,rev:head.rev,prev:head.prev,s:parts.flatMap(d=>d.s||[]),t:head.t||[]}}
  async function writePage(p){for(const d of await pageDocs(p.page))await tx('docs','delete','ink_'+p.page+'_'+d.k);
   await tx('docs','put',{kind:'ink',nb:p.nb,page:p.page,k:0,n:1,rev:p.rev,s:p.s,t:p.t},'ink_'+p.page+'_0')}
  async function readLocal(dk){if(dk.startsWith('ink_'))return readPage(dk.slice(4));const d=await tx('docs','get',dk);return d||null}
@@ -403,10 +403,14 @@ function makeDrive(){
   if(dk.startsWith('f:')){const id=dk.slice(2);if(m.gone){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
    const blob=await fGet(id);if(!blob){m.dirty=0;await metaSet(dk,m);return true}const r=await uploadFile(m.fid,id,{sn:'file',k:id},blob,blob.type||'application/octet-stream');m.fid=r.id;m.ver=r.version;m.dirty=0;await metaSet(dk,m);return true}
   let val=v;
-  if(v&&m.pend&&m.stamp!==m.pend.stamp){// the app saved this since we merged in remote changes
+  if(v&&m.pend&&dk.startsWith('ink_')&&v.prev!==undefined){// the app tells us which version its save started from
+   if(v.prev===m.pend.rev||v.rev===m.pend.rev)m.pend=null;// it had already taken in the remote changes: its save (incl. erasing) wins
+  }
+  if(v&&v.prev!==undefined){val={...v};delete val.prev}
+  if(val&&m.pend&&m.stamp!==m.pend.stamp){// the app saved this since we merged in remote changes
    const ids=new Set(idsOf(dk,v));
    if(m.pend.adds.some(id=>ids.has(id)))m.pend=null;// ...and its save already has them
-   else{val=merge(dk,m.pend.base,v,m.pend.val);await writeLocal(dk,val);m.pend={base:v,val,adds:m.pend.adds,stamp:m.stamp};await metaSet(dk,m);await notify([dk])}}
+   else{val=merge(dk,m.pend.base,val,m.pend.val);await writeLocal(dk,val);m.pend={base:v,val,adds:m.pend.adds,stamp:m.stamp,rev:val.rev};await metaSet(dk,m);await notify([dk])}}
   if(!val){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
   const r=await uploadFile(m.fid,dk+'.json',{sn:'doc',k:dk},new Blob([J(val)],{type:'application/json'}),'application/json');
   const now=await metaGet(dk);// changed again while uploading?
@@ -427,7 +431,7 @@ function makeDrive(){
   await writeLocal(dk,v);
   // The app may be busy and miss this update; remember what it had, so a stale save from it gets merged instead of wiping these changes.
   const had=new Set(idsOf(dk,loc)),adds=idsOf(dk,v).filter(id=>!had.has(id));
-  const n={...m,fid:f.id,ver:f.version,base:rem,dirty:v!==rem||m.dirty?1:0,pend:adds.length?{base:loc,val:v,adds:adds.slice(0,200),stamp:m.stamp||null}:(m.pend||null)};
+  const n={...m,fid:f.id,ver:f.version,base:rem,dirty:v!==rem||m.dirty?1:0,pend:adds.length?{base:loc,val:v,adds:adds.slice(0,200),stamp:m.stamp||null,rev:v&&v.rev}:(m.pend||null)};
   await metaSet(dk,n);return dk}
  async function fullPull(){const fo=await getFolder();const start=(await gjson(API+'/changes/startPageToken')).startPageToken;const changed=[];let pt='';
   do{const r=await gjson(API+'/files?q='+encodeURIComponent("'"+fo+"' in parents and trashed=false")+'&pageSize=1000&fields=nextPageToken,files(id,version,appProperties)'+(pt?'&pageToken='+pt:''));
@@ -548,8 +552,8 @@ function markDirty(pid){dirty.add(pid);editedAt[pid]=Date.now();status();clearTi
 function flush(){for(const pid of dirty){const nbId=pageNb[pid];if(nbId)queueWrite('ink_'+pid,inkWriter(pid,nbId))}dirty.clear();status()}
 function inkWriter(pid,nbId){return async()=>{const ink=S.ink[pid]||{s:[],t:[]};const parts=[[]];let size=0;
  for(const st of ink.s){const l=JSON.stringify(st).length;if(size+l>180000&&parts[parts.length-1].length){parts.push([]);size=0}parts[parts.length-1].push(st);size+=l}
- const rev=uid(),n=parts.length;lastRev[pid]=rev;
- for(let k=0;k<n;k++)await B.put('ink_'+pid+'_'+k,{kind:'ink',nb:nbId,page:pid,k,n,rev,s:parts[k],t:k?[]:ink.t});
+ const rev=uid(),n=parts.length,prev=lastRev[pid]||null;lastRev[pid]=rev;
+ for(let k=0;k<n;k++)await B.put('ink_'+pid+'_'+k,{kind:'ink',nb:nbId,page:pid,k,n,rev,prev,s:parts[k],t:k?[]:ink.t});
  for(let k=n;k<(chunks[pid]||1);k++)await B.del('ink_'+pid+'_'+k);chunks[pid]=n}}
 const busyPage=pid=>dirty.has(pid)||writers['ink_'+pid]?.busy||writers['ink_'+pid]?.next||Date.now()-(editedAt[pid]||0)<4000||S.drawing?.pid===pid;
 function onInk(docs){const g={};for(const d of docs){if(d&&d.kind==='ink')(g[d.page]||(g[d.page]=[])).push(d)}
