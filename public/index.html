@@ -333,7 +333,7 @@ function makeDrive(){
  const metaGet=async k=>(await tx('meta','get',k))||{},metaSet=(k,v)=>tx('meta','put',v,k);
  const allDocs=()=>tx('docs','getAll');
  const subs={nbs:new Set(),ink:new Map()};
- const urls={};
+ const urls={},mem={};
  const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
  const dkeyOf=(k,d)=>k.startsWith('ink_')?'ink_'+(d?d.page:k.slice(4).replace(/_\d+$/,'')):k;
 
@@ -401,7 +401,7 @@ function makeDrive(){
  function schedulePush(ms=2500){clearTimeout(pushT);pushT=setTimeout(()=>sync('push'),ms)}
  async function pushOne(dk,m){const v=await readLocal(dk);if(v===undefined)return false;// page mid-write
   if(dk.startsWith('f:')){const id=dk.slice(2);if(m.gone){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
-   const blob=await tx('files','get',id);if(!blob){m.dirty=0;await metaSet(dk,m);return true}const r=await uploadFile(m.fid,id,{sn:'file',k:id},blob,blob.type||'application/octet-stream');m.fid=r.id;m.ver=r.version;m.dirty=0;await metaSet(dk,m);return true}
+   const blob=await fGet(id);if(!blob){m.dirty=0;await metaSet(dk,m);return true}const r=await uploadFile(m.fid,id,{sn:'file',k:id},blob,blob.type||'application/octet-stream');m.fid=r.id;m.ver=r.version;m.dirty=0;await metaSet(dk,m);return true}
   let val=v;
   if(v&&m.pend&&m.stamp!==m.pend.stamp){// the app saved this since we merged in remote changes
    const ids=new Set(idsOf(dk,v));
@@ -417,7 +417,7 @@ function makeDrive(){
 
  // ---- pull remote changes ----
  async function applyRemote(f){const p=f.appProperties||{};if(p.sn!=='doc'&&p.sn!=='file')return null;
-  if(p.sn==='file'){const dk='f:'+p.k,m=await metaGet(dk);m.fid=f.id;m.ver=f.version;if(f.trashed||f.removed){await tx('files','delete',p.k);await tx('meta','delete',dk);return null}await metaSet(dk,m);return null}
+  if(p.sn==='file'){const dk='f:'+p.k,m=await metaGet(dk);m.fid=f.id;m.ver=f.version;if(f.trashed||f.removed){delete mem[p.k];await tx('files','delete',p.k);await tx('meta','delete',dk);return null}await metaSet(dk,m);return null}
   const dk=p.k,m=await metaGet(dk);
   if(f.trashed||f.removed){if(m.dirty){m.fid=null;await metaSet(dk,m);return null}// we still have edits: re-create it
    await writeLocal(dk,null);await tx('meta','delete',dk);return dk}
@@ -475,18 +475,23 @@ function makeDrive(){
   watchNbs:(cb)=>{subs.nbs.add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.kind==='nb'),{fromCache:false}));return()=>subs.nbs.delete(cb)},
   watchInk:(nb,cb)=>{if(!subs.ink.has(nb))subs.ink.set(nb,new Set());subs.ink.get(nb).add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.nb===nb)));return()=>subs.ink.get(nb)?.delete(cb)},
   queryInk:async nb=>(await allDocs()).filter(d=>d&&d.kind==='ink'&&(!nb||d.nb===nb)),
-  upload:async(blob,type)=>{const id='f'+uid()+Math.random().toString(36).slice(2,6);const b=type&&blob.type!==type?new Blob([blob],{type}):blob;await tx('files','put',b,id);
+  upload:async(blob,type)=>{const id='f'+uid()+Math.random().toString(36).slice(2,6);const b=type&&blob.type!==type?new Blob([blob],{type}):blob;mem[id]=b;await fPut(id,b);
    await metaSet('f:'+id,{dirty:1});schedulePush(500);return id},
   url:id=>urls[id]||'',
   prep:async id=>{if(!urls[id]){const b=await getBlob(id).catch(()=>null);if(b)urls[id]=URL.createObjectURL(b)}return urls[id]},
   blob:id=>getBlob(id),
-  delFile:async id=>{await tx('files','delete',id);const m=await metaGet('f:'+id);m.gone=1;m.dirty=1;await metaSet('f:'+id,m);schedulePush()}};
+  delFile:async id=>{delete mem[id];await tx('files','delete',id);const m=await metaGet('f:'+id);m.gone=1;m.dirty=1;await metaSet('f:'+id,m);schedulePush()}};
 
- async function getBlob(id){let b=await tx('files','get',id);if(b)return b;
+ // iPhone Safari can refuse Blob objects in IndexedDB ("Error preparing Blob/File data"):
+ // store raw bytes instead, keep a copy in memory, and never fail just because saving failed.
+ async function fPut(id,b){try{await tx('files','put',{type:b.type||'application/octet-stream',buf:await b.arrayBuffer()},id)}catch(e){console.warn('could not keep a device copy of',id,e)}}
+ async function fGet(id){if(mem[id])return mem[id];let v;try{v=await tx('files','get',id)}catch{v=null}if(!v)return null;
+  const b=v instanceof Blob?v:(v.buf?new Blob([v.buf],{type:v.type}):null);if(b)mem[id]=b;return b}
+ async function getBlob(id){let b=await fGet(id);if(b)return b;
   if(DRIVE.state==='signedout')throw new Error('this file is in your Google Drive: sign in to load it');
   let m=await metaGet('f:'+id);
   if(!m.fid){const fo=await getFolder();const r=await gjson(API+'/files?q='+encodeURIComponent("'"+fo+"' in parents and trashed=false and appProperties has { key='k' and value='"+id+"' }")+'&fields=files(id,version)');if(!r.files||!r.files[0])throw new Error('the file is not in Google Drive yet (still uploading from another device?)');m={fid:r.files[0].id,ver:r.files[0].version};await metaSet('f:'+id,m)}
-  b=await (await gfetch(API+'/files/'+m.fid+'?alt=media')).blob();await tx('files','put',b,id);return b}
+  b=await (await gfetch(API+'/files/'+m.fid+'?alt=media')).blob();mem[id]=b;await fPut(id,b);return b}
 }
 
 /* ---------- sync status ---------- */
