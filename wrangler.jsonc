@@ -1,0 +1,6 @@
+{
+  // Cloudflare Worker that serves the app's files from ./public
+  "name": "study-notes",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./public" }
+}
