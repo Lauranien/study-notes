@@ -203,7 +203,8 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 #cont .open{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-weight:700;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px 6px 11px}#cont .open svg{width:15px;height:15px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:18px 14px}
 .card{min-width:0}
-.cov{display:block;width:100%;aspect-ratio:1000/1414;border-radius:4px;overflow:hidden;background:#fff;position:relative;box-shadow:0 1px 2px #0003;padding:0}
+.stage{aspect-ratio:1000/1414;display:flex;align-items:flex-end;justify-content:center}
+.cov{display:block;width:100%;aspect-ratio:1000/1414;flex:none;border-radius:4px;overflow:hidden;background:#fff;position:relative;box-shadow:0 1px 2px #0003;padding:0}
 :root[data-theme=dark] .cov,:root:not([data-theme]) .cov{box-shadow:0 1px 0 #0006}
 .cov canvas,.cov img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
 .cov .badge{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:9.5px;font-weight:700;border-radius:4px;padding:1px 5px}
@@ -605,15 +606,17 @@ function renderList(){if(S.cur)return;const a=homeNbs(),all=sortedNbs();
  $('#empty').hidden=all.length>0;
  const pos=ls.get('pos',null),cn=pos&&S.nbs[pos.nb];const C=$('#cont');
  if(cn&&!cn.trashed&&all.length){const n=Math.min(pos.i+1,cn.pages.length);C.hidden=false;C.dataset.id=cn.id;C.dataset.i=n;
-  C.innerHTML=`<span class="cov"><img alt=""></span><div style="min-width:0"><div class="lab">Continue</div><b>${esc(cn.name||'Untitled')}</b> <small>· page ${n} of ${cn.pages.length}</small></div><span class="open">Open<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>`;
+  C.innerHTML=`<span class="cov" style="${covStyle(cn.pages[0])};width:${cn.pages[0]&&cn.pages[0].w>cn.pages[0].h?54:38}px"><img alt=""></span><div style="min-width:0"><div class="lab">Continue</div><b>${esc(cn.name||'Untitled')}</b> <small>· page ${n} of ${cn.pages.length}</small></div><span class="open">Open<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>`;
   const cc=covCache[cn.id];if(cc)C.querySelector('img').src=cc.url;else C.querySelector('.cov').style.visibility='hidden'}else C.hidden=true;
  const K=$('#cards'),sig=JSON.stringify([H.view,a.map(n=>[n.id,n.name,n.pages.length,ago(lastAt(n)),JSON.stringify(n.pages[0]||0)])]);if(sig===H.sig&&K.childElementCount)return;H.sig=sig;H.io&&H.io.disconnect();
- K.innerHTML=a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><button class="cov" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button>
+ K.innerHTML=a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><div class="stage"><button class="cov" style="${covStyle(p0)}" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button></div>
   <div class="cmeta"><div><b>${esc(n.name||'Untitled')}</b><small>${n.pages.length} p · ${ago(lastAt(n))}</small></div><button class="more" aria-label="Notebook options">${svg('more')}</button></div></div>`}).join('')+
   (H.view==='recent'&&!a.length&&all.length?'<p class="hnote">Nothing opened in the last two weeks.</p>':'');
  H.io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){H.io.unobserve(e.target);const id=e.target.closest('.card').dataset.id;if(S.nbs[id])drawCover(S.nbs[id],e.target)}},{root:$('#home .hbody'),rootMargin:'300px 0px'});
  for(const c of K.querySelectorAll('.cov'))H.io.observe(c)}
 // first-page previews: drawn once per change and kept on this device
+// each preview keeps its page's shape: wide pages are full width, tall ones full height
+function covStyle(p){if(!p||!p.w||!p.h)return'';const ar=p.w/p.h,A4=1000/1414;return `aspect-ratio:${+p.w}/${+p.h};width:${ar>=A4?100:+(ar/A4*100).toFixed(2)}%`}
 const covCache=ls.get('covers',{});let covQ=Promise.resolve();
 function covSave(){const ids=Object.keys(covCache);for(const id of ids)if(!S.nbs[id]||S.nbs[id].trashed)delete covCache[id];ls.set('covers',covCache)}
 async function pageInk(nbId,pid){if(S.ink[pid]&&S.cur===nbId)return {ink:S.ink[pid],rev:lastRev[pid]||''};
