@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Study Notes</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#1d2c8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Study Notes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -37,7 +45,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .nb small{font-size:13px;opacity:.65}
 .nb .more{width:40px;height:40px;display:grid;place-items:center;opacity:.75}
 .foot{border-top:1px solid #ffffff2a;padding-top:12px;display:grid;gap:8px;font-size:14px}
-#sync{display:flex;gap:8px;align-items:center;padding:0 6px;opacity:.9}
+#sync{display:flex;gap:8px;align-items:center;padding:6px;opacity:.9;text-align:left;width:100%;font-size:inherit}#sync:hover{background:#ffffff14}
 #sync i{width:9px;height:9px;border-radius:50%;background:#9aa;flex:none}
 #sync.ok i{background:#6ee7a8}#sync.busy i{background:var(--acc)}#sync.bad i{background:#ff7a85}
 .foot .row{display:flex;gap:6px}.foot .row button{flex:1;border:1px solid #ffffff38;padding:9px 6px;min-height:44px;font-size:14px}
@@ -184,7 +192,7 @@ mark{background:var(--acc);color:#111;border-radius:2px;padding:0 1px}
   <button class="find" id="findBtn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Search notes</button>
   <div id="list"></div>
   <div class="foot">
-   <div id="sync"><i></i><span>Connecting…</span></div>
+   <button id="sync" type="button"><i></i><span>Connecting…</span></button>
    <button class="trash" id="trashBtn"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Trash</span></button>
    <div class="row"><button id="backupBtn">Back up</button><button id="restoreBtn">Restore</button></div>
   </div>
@@ -311,6 +319,176 @@ function makeLocal(){
   delFile:id=>op('files','delete',id)};
 }
 
+/* ---------- Google Drive sync (standalone app) ---------- */
+// Everything is saved on the device first (IndexedDB), then uploaded to a "Study Notes"
+// folder in the user's Google Drive in the background. Other devices pick changes up from Drive.
+// Drive layout: one JSON file per notebook (nb_<id>.json), one per page's ink (ink_<pageId>.json),
+// and one file per PDF/photo (named by its id).
+const DRIVE={state:'starting',err:null,lastSync:0,pending:0,user:null};
+function makeDrive(){
+ const API='https://www.googleapis.com/drive/v3',UP='https://www.googleapis.com/upload/drive/v3';
+ let dbp;try{dbp=new Promise((res,rej)=>{const r=indexedDB.open('study-notes-drive',1);r.onupgradeneeded=()=>{for(const s of ['docs','files','meta','kv'])r.result.createObjectStore(s)};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){dbp=Promise.reject(e)}
+ const tx=async(store,m,...a)=>{const d=await dbp;return new Promise((res,rej)=>{const t=d.transaction(store,m==='get'||m==='getAll'||m==='getAllKeys'?'readonly':'readwrite');const r=t.objectStore(store)[m](...a);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})};
+ const kvGet=k=>tx('kv','get',k),kvSet=(k,v)=>tx('kv','put',v,k);
+ const metaGet=async k=>(await tx('meta','get',k))||{},metaSet=(k,v)=>tx('meta','put',v,k);
+ const allDocs=()=>tx('docs','getAll');
+ const subs={nbs:new Set(),ink:new Map()};
+ const urls={};
+ const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+ const dkeyOf=(k,d)=>k.startsWith('ink_')?'ink_'+(d?d.page:k.slice(4).replace(/_\d+$/,'')):k;
+
+ // ---- local page assembly (ink is chunked locally, one file per page in Drive) ----
+ async function pageDocs(pid){return (await allDocs()).filter(d=>d&&d.kind==='ink'&&d.page===pid)}
+ async function readPage(pid){const x=await pageDocs(pid),head=x.find(d=>d.k===0);if(!head)return null;const parts=x.filter(d=>d.rev===head.rev).sort((a,b)=>a.k-b.k);
+  if(parts.length!==head.n)return undefined;// mid-write: not ready
+  return {kind:'inkpage',nb:head.nb,page:pid,rev:head.rev,s:parts.flatMap(d=>d.s||[]),t:head.t||[]}}
+ async function writePage(p){for(const d of await pageDocs(p.page))await tx('docs','delete','ink_'+p.page+'_'+d.k);
+  await tx('docs','put',{kind:'ink',nb:p.nb,page:p.page,k:0,n:1,rev:p.rev,s:p.s,t:p.t},'ink_'+p.page+'_0')}
+ async function readLocal(dk){if(dk.startsWith('ink_'))return readPage(dk.slice(4));const d=await tx('docs','get',dk);return d||null}
+ async function writeLocal(dk,v){if(dk.startsWith('ink_')){if(v)await writePage(v);else for(const d of await pageDocs(dk.slice(4)))await tx('docs','delete','ink_'+d.page+'_'+d.k)}else if(v)await tx('docs','put',v,dk);else await tx('docs','delete',dk)}
+
+ // ---- three-way merge (base = last version both sides agreed on) ----
+ const J=JSON.stringify;
+ function mergeList(base,loc,rem){base=base||[];loc=loc||[];rem=rem||[];const B=new Map(base.map(x=>[x.id,x])),L=new Map(loc.map(x=>[x.id,x])),R=new Map(rem.map(x=>[x.id,x]));const out=[],seen=new Set();
+  const pick=id=>{const b=B.get(id),l=L.get(id),r=R.get(id);
+   if(l&&r)return b&&J(l)===J(b)?r:l;
+   if(l)return b&&J(l)===J(b)?null:l;// remote deleted it (unless we changed it)
+   if(r)return b&&J(r)===J(b)?null:r;// we deleted it (unless they changed it)
+   return null};
+  for(const x of loc){const v=pick(x.id);if(v)out.push(v);seen.add(x.id)}
+  rem.forEach((x,i)=>{if(seen.has(x.id))return;seen.add(x.id);const v=pick(x.id);if(!v)return;// keep remote order: insert after its remote predecessor
+   let at=out.length;for(let j=i-1;j>=0;j--){const k=out.findIndex(o=>o.id===rem[j].id);if(k>=0){at=k+1;break}}out.splice(at,0,v)});
+  return out}
+ function merge(dk,base,loc,rem){
+  if(!loc)return rem;if(!rem)return loc;
+  if(dk.startsWith('ink_')){return {...rem,rev:uid(),s:mergeList(base&&base.s,loc.s,rem.s),t:mergeList(base&&base.t,loc.t,rem.t)}}
+  const newer=(loc.updated||0)>=(rem.updated||0)?loc:rem,binOf=d=>(d&&d.bin||[]).map(b=>({...b,id:b.page.id}));
+  const m={...newer,pages:mergeList(base&&base.pages,loc.pages,rem.pages),bin:mergeList(binOf(base),binOf(loc),binOf(rem)).map(({id,...b})=>b),updated:Math.max(loc.updated||0,rem.updated||0)};
+  if(!m.bin.length)delete m.bin;const onPage=new Set(m.pages.map(p=>p.id));if(m.bin)m.bin=m.bin.filter(b=>!onPage.has(b.page.id));return m}
+
+ const idsOf=(dk,v)=>!v?[]:dk.startsWith('ink_')?[...(v.s||[]),...(v.t||[])].map(x=>x.id):(v.pages||[]).map(p=>p.id);
+ // ---- auth ----
+ let tok=null,tokExp=0,tokP=null;
+ async function token(force){if(!force&&tok&&Date.now()<tokExp-60000)return tok;
+  return tokP||(tokP=(async()=>{try{const r=await fetch('/auth/token',{method:'POST',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
+    if(r.status===401){tok=null;setState('signedout');throw Object.assign(new Error('Not signed in'),{code:'signedout'})}
+    if(!r.ok)throw new Error(j.error||('sign-in helper '+r.status));tok=j.access_token;tokExp=Date.now()+(j.expires_in||3600)*1000;return tok}finally{tokP=null}})())}
+ async function gfetch(url,opt={},tries=0){const t=await token(tries>0&&opt._retry401);const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});
+  if(r.status===401&&!opt._retry401)return gfetch(url,{...opt,_retry401:true},tries+1);
+  if((r.status===429||r.status===403||r.status>=500)&&tries<4){const txt=r.status===403?await r.clone().text():'';if(r.status!==403||/rate|quota|limit/i.test(txt)){await new Promise(z=>setTimeout(z,(2**tries)*800+Math.random()*500));return gfetch(url,opt,tries+1)}}
+  if(!r.ok){const e=new Error('Google Drive said '+r.status);e.status=r.status;e.body=await r.text().catch(()=>'');throw e}return r}
+ const gjson=async(url,opt)=>(await gfetch(url,opt)).json();
+
+ // ---- folder ----
+ let folder=null;
+ async function getFolder(){if(folder)return folder;folder=await kvGet('folder');if(folder)return folder;
+  const q=encodeURIComponent("appProperties has { key='sn' and value='root' } and trashed=false");
+  const r=await gjson(API+'/files?q='+q+'&fields=files(id)&spaces=drive');
+  if(r.files&&r.files[0])folder=r.files[0].id;
+  else folder=(await gjson(API+'/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:J({name:'Study Notes',mimeType:'application/vnd.google-apps.folder',appProperties:{sn:'root'}})})).id;
+  await kvSet('folder',folder);return folder}
+
+ async function uploadFile(fid,name,props,blob,type){const fo=await getFolder();
+  if(blob.size>4.5*1024*1024){// resumable for big PDFs
+   const init=await gfetch(fid?UP+'/files/'+fid+'?uploadType=resumable&fields=id,version':UP+'/files?uploadType=resumable&fields=id,version',{method:fid?'PATCH':'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':type},body:J(fid?{}:{name,parents:[fo],appProperties:props})});
+   const loc=init.headers.get('Location');if(loc)return (await gfetch(loc,{method:'PUT',headers:{'Content-Type':type},body:blob})).json()}
+  if(fid)return gjson(UP+'/files/'+fid+'?uploadType=media&fields=id,version',{method:'PATCH',headers:{'Content-Type':type},body:blob});
+  const bd='sn'+uid(),body=new Blob(['--'+bd+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+J({name,parents:[fo],appProperties:props})+'\r\n--'+bd+'\r\nContent-Type: '+type+'\r\n\r\n',blob,'\r\n--'+bd+'--'],{type:'multipart/related; boundary='+bd});
+  return gjson(UP+'/files?uploadType=multipart&fields=id,version',{method:'POST',body})}
+
+ // ---- push local changes ----
+ let pushing=false,pushAgain=false,pushT=0;
+ function schedulePush(ms=2500){clearTimeout(pushT);pushT=setTimeout(()=>sync('push'),ms)}
+ async function pushOne(dk,m){const v=await readLocal(dk);if(v===undefined)return false;// page mid-write
+  if(dk.startsWith('f:')){const id=dk.slice(2);if(m.gone){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
+   const blob=await tx('files','get',id);if(!blob){m.dirty=0;await metaSet(dk,m);return true}const r=await uploadFile(m.fid,id,{sn:'file',k:id},blob,blob.type||'application/octet-stream');m.fid=r.id;m.ver=r.version;m.dirty=0;await metaSet(dk,m);return true}
+  let val=v;
+  if(v&&m.pend&&m.stamp!==m.pend.stamp){// the app saved this since we merged in remote changes
+   const ids=new Set(idsOf(dk,v));
+   if(m.pend.adds.some(id=>ids.has(id)))m.pend=null;// ...and its save already has them
+   else{val=merge(dk,m.pend.base,v,m.pend.val);await writeLocal(dk,val);m.pend={base:v,val,adds:m.pend.adds,stamp:m.stamp};await metaSet(dk,m);await notify([dk])}}
+  if(!val){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
+  const r=await uploadFile(m.fid,dk+'.json',{sn:'doc',k:dk},new Blob([J(val)],{type:'application/json'}),'application/json');
+  const now=await metaGet(dk);// changed again while uploading?
+  await metaSet(dk,{...now,fid:r.id,ver:r.version,base:val,dirty:now.stamp!==m.stamp?1:0,pend:m.pend});return true}
+ async function pushAll(){const keys=await tx('meta','getAllKeys');let n=0;
+  for(const dk of keys){const m=await metaGet(dk);if(!m.dirty)continue;m.stamp=m.stamp||uid();await metaSet(dk,m);if(await pushOne(dk,m))n++}
+  DRIVE.pending=0;for(const dk of keys){const m=await metaGet(dk);if(m.dirty)DRIVE.pending++}return n}
+
+ // ---- pull remote changes ----
+ async function applyRemote(f){const p=f.appProperties||{};if(p.sn!=='doc'&&p.sn!=='file')return null;
+  if(p.sn==='file'){const dk='f:'+p.k,m=await metaGet(dk);m.fid=f.id;m.ver=f.version;if(f.trashed||f.removed){await tx('files','delete',p.k);await tx('meta','delete',dk);return null}await metaSet(dk,m);return null}
+  const dk=p.k,m=await metaGet(dk);
+  if(f.trashed||f.removed){if(m.dirty){m.fid=null;await metaSet(dk,m);return null}// we still have edits: re-create it
+   await writeLocal(dk,null);await tx('meta','delete',dk);return dk}
+  if(m.fid===f.id&&m.ver===f.version)return null;
+  const rem=await (await gfetch(API+'/files/'+f.id+'?alt=media')).json();
+  const loc=await readLocal(dk);let v=rem;if(m.dirty&&loc)v=merge(dk,m.base,loc,rem);
+  await writeLocal(dk,v);
+  // The app may be busy and miss this update; remember what it had, so a stale save from it gets merged instead of wiping these changes.
+  const had=new Set(idsOf(dk,loc)),adds=idsOf(dk,v).filter(id=>!had.has(id));
+  const n={...m,fid:f.id,ver:f.version,base:rem,dirty:v!==rem||m.dirty?1:0,pend:adds.length?{base:loc,val:v,adds:adds.slice(0,200),stamp:m.stamp||null}:(m.pend||null)};
+  await metaSet(dk,n);return dk}
+ async function fullPull(){const fo=await getFolder();const start=(await gjson(API+'/changes/startPageToken')).startPageToken;const changed=[];let pt='';
+  do{const r=await gjson(API+'/files?q='+encodeURIComponent("'"+fo+"' in parents and trashed=false")+'&pageSize=1000&fields=nextPageToken,files(id,version,appProperties)'+(pt?'&pageToken='+pt:''));
+   for(const f of r.files||[]){const k=await applyRemote(f);if(k)changed.push(k)}pt=r.nextPageToken}while(pt);
+  // anything we uploaded before but is gone from Drive and not edited here: remove locally
+  await kvSet('pt',start);return changed}
+ async function pull(){let pt=await kvGet('pt');if(!pt)return fullPull();const changed=[];
+  for(;;){const r=await gjson(API+'/changes?pageToken='+pt+'&pageSize=1000&spaces=drive&includeRemoved=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file(id,trashed,version,appProperties))');
+   for(const c of r.changes||[]){let f=c.file;if(c.removed||!f){const keys=await tx('meta','getAllKeys');for(const dk of keys){const m=await metaGet(dk);if(m.fid===c.fileId){f={id:c.fileId,removed:true,appProperties:{sn:dk.startsWith('f:')?'file':'doc',k:dk.startsWith('f:')?dk.slice(2):dk}};break}}if(!f)continue}
+    const k=await applyRemote(f);if(k)changed.push(k)}
+   if(r.newStartPageToken){pt=r.newStartPageToken;break}pt=r.nextPageToken}
+  await kvSet('pt',pt);return changed}
+
+ // ---- notify the app ----
+ async function notify(changed){if(!changed.length)return;const docs=await allDocs();
+  if(changed.some(k=>k.startsWith('nb_')))for(const cb of subs.nbs)cb(docs.filter(d=>d&&d.kind==='nb'),{fromCache:false});
+  const nbs=new Set();for(const d of docs)if(d&&d.kind==='ink'&&changed.includes('ink_'+d.page))nbs.add(d.nb);
+  for(const [nb,set] of subs.ink)if(nbs.has(nb))for(const cb of set)cb(docs.filter(d=>d&&d.nb===nb))}
+
+ // The app ignores updates to a page it is busy editing; offer pending ones again a bit later.
+ let renT=0;async function renotify(){const keys=[];for(const dk of await tx('meta','getAllKeys')){const m=await metaGet(dk);if(m.pend)keys.push(dk)}
+  if(!keys.length)return;await notify(keys);clearTimeout(renT);renT=setTimeout(async()=>{const k2=[];for(const dk of keys){const m=await metaGet(dk);if(m.pend)k2.push(dk)}await notify(k2)},4500)}
+ // ---- sync loop ----
+ let syncing=null;
+ function setState(s){if(s)DRIVE.state=s;status()}
+ async function sync(why){if(syncing){pushAgain=true;return syncing}
+  syncing=(async()=>{try{if(DRIVE.state==='signedout'&&why!=='signin')return;setState('syncing');
+    const changed=await pull();await notify(changed);await pushAll();renotify();DRIVE.err=null;DRIVE.lastSync=Date.now();setState('ok')}
+   catch(e){if(e.code==='signedout'){setState('signedout');return}console.error(e);DRIVE.err=navigator.onLine===false?'offline':(e.message||'error');setState('error')}
+   finally{syncing=null;if(pushAgain){pushAgain=false;schedulePush(1500)}}})();return syncing}
+ setInterval(()=>{if(document.visibilityState==='visible'&&DRIVE.state!=='signedout')sync('poll')},20000);
+ document.addEventListener('visibilitychange',()=>{if(DRIVE.state==='signedout')return;if(document.visibilityState==='visible')sync('focus');else sync('hide')});
+ addEventListener('online',()=>sync('online'));
+
+ // ---- backend interface used by the app ----
+ return{
+  start:async()=>{if(location.hash.startsWith('#signin=')){const v=decodeURIComponent(location.hash.slice(8));history.replaceState(null,'',location.pathname);
+    if(v==='ok'){DRIVE.state='starting';toast('Signed in to Google Drive. Syncing your notes…')}else if(v!=='cancelled')toast('Google sign-in did not work ('+v+'). Try again.')}
+   try{await token()}catch(e){if(e.code==='signedout'){setState('signedout');return}}sync('start')},
+  signIn:()=>{flush();location.href='/auth/login'},
+  signOut:async()=>{await fetch('/auth/logout',{method:'POST'});tok=null;setState('signedout')},
+  syncNow:()=>sync('signin'),
+  put:async(k,d)=>{await tx('docs','put',clone(d),k);const dk=dkeyOf(k,d),m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);DRIVE.pending=Math.max(DRIVE.pending,1);setState();schedulePush()},
+  del:async k=>{const d=await tx('docs','get',k);await tx('docs','delete',k);const dk=dkeyOf(k,d);const m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);schedulePush()},
+  watchNbs:(cb)=>{subs.nbs.add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.kind==='nb'),{fromCache:false}));return()=>subs.nbs.delete(cb)},
+  watchInk:(nb,cb)=>{if(!subs.ink.has(nb))subs.ink.set(nb,new Set());subs.ink.get(nb).add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.nb===nb)));return()=>subs.ink.get(nb)?.delete(cb)},
+  queryInk:async nb=>(await allDocs()).filter(d=>d&&d.kind==='ink'&&(!nb||d.nb===nb)),
+  upload:async(blob,type)=>{const id='f'+uid()+Math.random().toString(36).slice(2,6);const b=type&&blob.type!==type?new Blob([blob],{type}):blob;await tx('files','put',b,id);
+   await metaSet('f:'+id,{dirty:1});schedulePush(500);return id},
+  url:id=>urls[id]||'',
+  prep:async id=>{if(!urls[id]){const b=await getBlob(id).catch(()=>null);if(b)urls[id]=URL.createObjectURL(b)}return urls[id]},
+  blob:id=>getBlob(id),
+  delFile:async id=>{await tx('files','delete',id);const m=await metaGet('f:'+id);m.gone=1;m.dirty=1;await metaSet('f:'+id,m);schedulePush()}};
+
+ async function getBlob(id){let b=await tx('files','get',id);if(b)return b;
+  if(DRIVE.state==='signedout')throw new Error('this file is in your Google Drive: sign in to load it');
+  let m=await metaGet('f:'+id);
+  if(!m.fid){const fo=await getFolder();const r=await gjson(API+'/files?q='+encodeURIComponent("'"+fo+"' in parents and trashed=false and appProperties has { key='k' and value='"+id+"' }")+'&fields=files(id,version)');if(!r.files||!r.files[0])throw new Error('the file is not in Google Drive yet (still uploading from another device?)');m={fid:r.files[0].id,ver:r.files[0].version};await metaSet('f:'+id,m)}
+  b=await (await gfetch(API+'/files/'+m.fid+'?alt=media')).blob();await tx('files','put',b,id);return b}
+}
+
 /* ---------- sync status ---------- */
 const writers={};let pendingW=0,syncErr=null,firstData=false;
 function status(){const el=$('#sync');let cls='',t;
@@ -318,6 +496,11 @@ function status(){const el=$('#sync');let cls='',t;
  else if(mode==='none')t='Connecting…';
  else if(pendingW||dirty.size){cls='busy';t='Saving…'}
  else if(mode==='cloud'){cls=firstData?'ok':'busy';t=firstData?'Synced to your account':'Loading your notes…'}
+ else if(mode==='drive'){const st=DRIVE.state;
+  if(st==='signedout'){cls='bad';t='Sign in to Google Drive to sync'}
+  else if(st==='error'){cls='bad';t=DRIVE.err==='offline'?'Offline: saved on this device':'Sync problem: tap to retry'}
+  else if(st==='syncing'||st==='starting'||DRIVE.pending){cls='busy';t=st==='starting'?'Connecting to Google Drive…':'Syncing…'}
+  else{cls='ok';t='Synced with Google Drive'}}
  else{cls='busy';t='Saved on this device only'}
  el.className=cls;el.lastChild.textContent=t}
 function queueWrite(key,fn){const w=writers[key]||(writers[key]={busy:false,next:null});w.next=fn;pump(key)}
@@ -782,6 +965,9 @@ function ask({title,text='',input=null,ok='OK',danger=false}){const M=$('#modal'
  return new Promise(res=>{const done=v=>{M.classList.remove('show');F.onsubmit=null;F.querySelector('.cancel').onclick=null;res(v)};F.onsubmit=e=>{e.preventDefault();done(input==null?true:I.value)};F.querySelector('.cancel').onclick=()=>done(input==null?false:null)})}
 let toastT;function toast(m,act){const t=$('#toast');t.textContent=m;if(act){const b=document.createElement('button');b.textContent=act[0];b.onclick=()=>{t.classList.remove('show');act[1]()};t.appendChild(b)}t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),act?7000:4200)}
 function busy(on,msg){$('#busy').classList.toggle('show',on);if(msg)$('#busy div').textContent=msg}
+$('#sync').onclick=e=>{if(mode!=='drive')return;const b=e.currentTarget;
+ if(DRIVE.state==='signedout')return B.signIn();
+ menu(b,[[DRIVE.lastSync?'Last synced '+new Date(DRIVE.lastSync).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Not synced yet',null],['Sync now',()=>B.syncNow()],['Open the Drive folder',()=>window.open('https://drive.google.com/drive/search?q=%22Study%20Notes%22','_blank')],null,['Sign out of Google Drive',async()=>{if(await ask({title:'Sign out of Google Drive?',text:'Your notes stay on this device and in Drive. Changes made here will not sync until you sign in again.',ok:'Sign out'}))B.signOut()}]])};
 const closeSide=()=>{$('#side').classList.remove('open');$('#scrim').classList.remove('show')};
 $('#menuBtn').onclick=()=>{$('#side').classList.add('open');$('#scrim').classList.add('show')};$('#scrim').onclick=closeSide;
 $('#newNb').onclick=()=>{closeSide();newNb()};$('#emptyNew').onclick=()=>newNb();$('#emptyPdf').onclick=()=>pickInto('pdf',null);
@@ -920,12 +1106,12 @@ async function start(){renderTools();histBtns();status();
  let cloud=null;
  if(window.claude&&claude.use){try{const [db,user,assets,dl]=await Promise.all(['db','user','assets','downloads'].map(n=>claude.use(n).catch(()=>null)));downloads=dl;
   const id=user&&await user.id();if(db&&id)cloud=makeCloud(db,assets,id)}catch(e){console.error(e)}}
- if(cloud){B=cloud;mode='cloud';loadT=setTimeout(()=>{if(!firstData){syncErr='Can’t reach sync yet';status()}},10000)}else{B=makeLocal();mode='local'}
+ if(cloud){B=cloud;mode='cloud';loadT=setTimeout(()=>{if(!firstData){syncErr='Can’t reach sync yet';status()}},10000)}else if(!window.claude&&location.protocol==='https:'||window.__forceDrive){B=makeDrive();mode='drive'}else{B=makeLocal();mode='local'}
  status();$('#empty').hidden=false;
  B.watchNbs((l,m)=>{onNbs(l,m);if(!S.cur)$('#empty').hidden=false},e=>{console.error(e);syncErr='Sync stopped: reload the page';status()});
- if(mode==='local')firstData=true}
+ if(mode==='local'||mode==='drive')firstData=true;if(mode==='drive'){B.start();if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('offline support unavailable',e))}}
 start();
-window.__S=S;
+window.__S=S;Object.defineProperty(window,'__B',{get:()=>B});window.__saveNb=saveNb;window.__DRIVE=DRIVE;
 }
 </script>
 </body>

@@ -1,6 +1,9 @@
 {
-  // Cloudflare Worker that serves the app's files from ./public
+  // Cloudflare Worker: serves the app from ./public and runs the Google sign-in helper (src/worker.js)
   "name": "study-notes",
+  "main": "src/worker.js",
   "compatibility_date": "2025-12-01",
-  "assets": { "directory": "./public" }
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/auth/*"] },
+  "vars": { "GOOGLE_CLIENT_ID": "579665538576-30i1gr2e876gsa2f6va3ga1oruj7f0qa.apps.googleusercontent.com" },
+  "keep_vars": true
 }
