@@ -683,7 +683,8 @@ $('#title').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 
 /* ---------- ink loading / saving ---------- */
 const dirty=new Set(),lastRev={},chunks={},editedAt={};let dirtyT=0,inkUnsub=null,pageNb={};
-function markDirty(pid){dirty.add(pid);editedAt[pid]=Date.now();status();clearTimeout(dirtyT);dirtyT=setTimeout(flush,700)}
+function markDirty(pid){dirty.add(pid);editedAt[pid]=Date.now();status();clearTimeout(dirtyT);dirtyT=setTimeout(flushIdle,1500)}
+function flushIdle(){if(S.drawing){clearTimeout(dirtyT);dirtyT=setTimeout(flushIdle,800);return}flush()}
 function flush(){if(dirty.size)touched(S.cur);for(const pid of dirty){const nbId=pageNb[pid];if(nbId)queueWrite('ink_'+pid,inkWriter(pid,nbId))}dirty.clear();status()}
 function inkWriter(pid,nbId){return async()=>{const ink=S.ink[pid]||{s:[],t:[]};const parts=[[]];let size=0;
  for(const st of ink.s){const l=JSON.stringify(st).length;if(size+l>180000&&parts[parts.length-1].length){parts.push([]);size=0}parts[parts.length-1].push(st);size+=l}
@@ -755,17 +756,31 @@ function strokePath(c,st,k,dx=0,dy=0){const p=st.p,n=p.length/3,X=i=>(p[i*3]+dx)
  if(st.sh){c.globalAlpha=st.t==='hl'?.38:1;c.lineWidth=Math.max(.6,(st.t==='hl'?st.w:wOf(st,p[2]))*k);c.beginPath();c.moveTo(X(0),Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
  if(st.t==='hl'){c.globalAlpha=.38;c.lineWidth=st.w*k;c.beginPath();c.moveTo(X(0),Y(0));if(n===1)c.lineTo(X(0)+.01,Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
  if(n===1){c.beginPath();c.arc(X(0),Y(0),Math.max(.5,wOf(st,p[2])*k/2),0,7);c.fill();return}
- let px=X(0),py=Y(0);
- for(let i=1;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2;c.lineWidth=Math.max(.6,wOf(st,p[i*3+2])*k);c.beginPath();c.moveTo(px,py);c.quadraticCurveTo(X(i),Y(i),mx,my);c.stroke();px=mx;py=my}
- c.lineWidth=Math.max(.6,wOf(st,p[(n-1)*3+2])*k);c.beginPath();c.moveTo(px,py);c.lineTo(X(n-1),Y(n-1));c.stroke()}
+ let px=X(0),py=Y(0),cw=-1;const q=w=>Math.round(Math.max(.6,w)*4)/4;
+ for(let i=1;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2,w=q(wOf(st,p[i*3+2])*k);
+  if(w!==cw){if(cw>=0)c.stroke();c.lineWidth=cw=w;c.beginPath();c.moveTo(px,py)}c.quadraticCurveTo(X(i),Y(i),mx,my);px=mx;py=my}
+ const w=q(wOf(st,p[(n-1)*3+2])*k);if(w!==cw){if(cw>=0)c.stroke();c.lineWidth=w;c.beginPath();c.moveTo(px,py)}c.lineTo(X(n-1),Y(n-1));c.stroke()}
+// live pen: draw only the pieces added since the last frame (the last half-piece follows on pen-up)
+function strokeMore(c,st,k,d){const p=st.p,n=p.length/3,X=i=>p[i*3]*k,Y=i=>p[i*3+1]*k;if(n<3)return;
+ if(!d.nx){d.nx=1;d.px=X(0);d.py=Y(0)}c.strokeStyle=st.c;c.lineCap=c.lineJoin='round';
+ for(let i=d.nx;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2;c.lineWidth=Math.max(.6,wOf(st,p[i*3+2])*k);c.beginPath();c.moveTo(d.px,d.py);c.quadraticCurveTo(X(i),Y(i),mx,my);c.stroke();d.px=mx;d.py=my}d.nx=Math.max(d.nx,n-1)}
 function paintInk(c,strokes,k,sel,dx,dy){for(const pass of ['hl','pen'])for(const st of strokes)if((st.t==='hl')===(pass==='hl')){const m=sel&&sel.has(st.id);strokePath(c,st,k,m?dx:0,m?dy:0)}}
+// repaint only the part of the page inside box b (page units), optionally leaving out some strokes
+function drawInkRect(pid,b,skip){const sh=sheetOf(pid),c=sh&&sh.querySelector('canvas.ink');if(!c||!c.width)return;if(!b)return drawInk(pid);
+ const x=c.getContext('2d'),k=c.width/1000,x0=Math.floor(b[0]*k)-2,y0=Math.floor(b[1]*k)-2,w=Math.ceil((b[2]-b[0])*k)+4,h=Math.ceil((b[3]-b[1])*k)+4;
+ x.save();x.beginPath();x.rect(x0,y0,w,h);x.clip();x.clearRect(x0,y0,w,h);
+ const list=(S.ink[pid]?.s||[]).filter(st=>{if(skip&&skip.has(st.id))return false;const q=boxOf(st),m=st.w*2+2;return q[0]-m<b[2]&&q[2]+m>b[0]&&q[1]-m<b[3]&&q[3]+m>b[1]});
+ paintInk(x,list,k);x.restore()}
+const padBox=(b,m)=>[b[0]-m,b[1]-m,b[2]+m,b[3]+m],joinBox=(a,b)=>!a?b:!b?a:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];
+const strokeBox=st=>padBox(boxOf(st),st.w*2+2);
 function drawInk(pid,dx=0,dy=0){const sh=sheetOf(pid),c=sh&&sh.querySelector('canvas.ink');if(!c||!c.width)return;const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
  const k=c.width/1000;const sel=S.sel&&S.sel.pid===pid?S.sel.ids:null;paintInk(x,S.ink[pid]?.s||[],k,sel,dx,dy)}
 const snap=pid=>{const i=S.ink[pid]||{s:[],t:[]};return{s:i.s.slice(),t:i.t.map(o=>({...o}))}};
 function commit(pid,before){S.hist.push({pid,before,after:snap(pid)});if(S.hist.length>150)S.hist.shift();S.fut=[];histBtns();markDirty(pid)}
 function histBtns(){$('#undo').disabled=!S.hist.length;$('#redo').disabled=!S.fut.length}
 function undoRedo(back){const from=back?S.hist:S.fut,to=back?S.fut:S.hist;const h=from.pop();if(!h)return;to.push(h);const st=back?h.before:h.after;
- S.ink[h.pid]={s:st.s.slice(),t:st.t.map(o=>({...o}))};S.sel=null;drawInk(h.pid);renderTexts(h.pid);markDirty(h.pid);histBtns();
+ const old=S.ink[h.pid]?.s||[],oldSet=new Set(old),newSet=new Set(st.s);let bx=null;for(const x of old)if(!newSet.has(x))bx=joinBox(bx,strokeBox(x));for(const x of st.s)if(!oldSet.has(x))bx=joinBox(bx,strokeBox(x));
+ S.ink[h.pid]={s:st.s.slice(),t:st.t.map(o=>({...o}))};if(S.sel&&S.sel.pid===h.pid)sheetOf(h.pid)?.querySelector('.selbox')?.remove();S.sel=null;if(bx)drawInkRect(h.pid,bx);renderTexts(h.pid);markDirty(h.pid);histBtns();
  const sh=sheetOf(h.pid);if(sh){const r=sh.getBoundingClientRect(),sr=$('#scroller').getBoundingClientRect();if(r.bottom<sr.top||r.top>sr.bottom)sh.scrollIntoView({block:'center'})}}
 $('#undo').onclick=()=>undoRedo(true);$('#redo').onclick=()=>undoRedo(false);
 
@@ -830,12 +845,13 @@ function moveDraw(e){const d=S.drawing;const evs=e.getCoalescedEvents?e.getCoale
  if(!d.raf)d.raf=requestAnimationFrame(()=>{d.raf=0;paintLive(d)})}
 function paintLive(d){const c=d.ctx;if(!c)return;
  if(d.poly){c.clearRect(0,0,d.live.width,d.live.height);c.setLineDash([6,5]);c.strokeStyle='#1d2c8f';c.lineWidth=1.5;c.beginPath();for(let i=0;i<d.poly.length;i+=2)c.lineTo(d.poly[i]*d.k,d.poly[i+1]*d.k);c.closePath();c.stroke();return}
+ if(d.st.t==='pen'&&!d.st.sh&&!d.straight&&d.st.p.length>=9){strokeMore(c,d.st,d.k,d);return}
  c.clearRect(0,0,d.live.width,d.live.height);strokePath(c,d.st,d.k)}
 function endDraw(e){const d=S.drawing;S.drawing=null;if(d.raf)cancelAnimationFrame(d.raf);d.live&&d.live.remove();const pid=d.pid,ink=S.ink[pid];
  if(d.tool==='text'){const [x,y]=d.textAt;addText(pid,x,y,d.before);return}
  if(d.tool==='eraser'){if(d.changed)commit(pid,d.before);return}
  if(d.poly){lassoSelect(pid,d.poly);return}
- if(d.st){clearTimeout(d.holdT);const p=d.st.p;if(d.shp){const b=boxOf(d.st);bbox.delete(d.st);if(!p.length||Math.max(b[2]-b[0],b[3]-b[1])<3)return}else if(!d.straight&&d.raw){const L=d.lz;if(d.A<1)for(let i=1;i<=3;i++){const t=i/4;p.push(L.ex+(d.raw[0]-L.ex)*t,L.ey+(d.raw[1]-L.ey)*t,L.pr)}if(Math.hypot(d.raw[0]-p[p.length-3],d.raw[1]-p[p.length-2])>.6)p.push(d.raw[0],d.raw[1],L.pr)}for(let i=0;i<p.length;i++)p[i]=+p[i].toFixed(i%3===2?2:1);ink.s.push(d.st);drawInk(pid);commit(pid,d.before)}}
+ if(d.st){clearTimeout(d.holdT);const p=d.st.p;if(d.shp){const b=boxOf(d.st);bbox.delete(d.st);if(!p.length||Math.max(b[2]-b[0],b[3]-b[1])<3)return}else if(!d.straight&&d.raw){const L=d.lz;if(d.A<1)for(let i=1;i<=3;i++){const t=i/4;p.push(L.ex+(d.raw[0]-L.ex)*t,L.ey+(d.raw[1]-L.ey)*t,L.pr)}if(Math.hypot(d.raw[0]-p[p.length-3],d.raw[1]-p[p.length-2])>.6)p.push(d.raw[0],d.raw[1],L.pr)}for(let i=0;i<p.length;i++)p[i]=+p[i].toFixed(i%3===2?2:1);ink.s.push(d.st);const c=d.sh.querySelector('canvas.ink');if(d.st.t==='pen'&&c&&c.width)strokePath(c.getContext('2d'),d.st,c.width/1000);else drawInkRect(pid,strokeBox(d.st));commit(pid,d.before)}}
 function cancelDraw(){const d=S.drawing;if(!d)return;clearTimeout(d.holdT);S.drawing=null;d.live&&d.live.remove();if(d.changed){S.ink[d.pid]=d.before;drawInk(d.pid)}}
 
 const bbox=new WeakMap();
@@ -853,7 +869,7 @@ function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?(
 function erase(d,[x,y]){const R=SIZES.eraser[S.sz.eraser]/2,ink=S.ink[d.pid];const prev=d.last||[x,y];d.last=[x,y];
  const keep=ink.s.filter(st=>{const b=boxOf(st),m=R+st.w*1.2;if(Math.max(x,prev[0])<b[0]-m||Math.min(x,prev[0])>b[2]+m||Math.max(y,prev[1])<b[1]-m||Math.min(y,prev[1])>b[3]+m)return true;
   const p=st.p;for(let i=0;i<p.length;i+=3){const ax=p[i],ay=p[i+1],bx=i+3<p.length?p[i+3]:ax,by=i+3<p.length?p[i+4]:ay;if(segD(x,y,ax,ay,bx,by)<m||segD(ax,ay,prev[0],prev[1],x,y)<m)return false}return true});
- if(keep.length!==ink.s.length){ink.s=keep;d.changed=true;drawInk(d.pid)}}
+ if(keep.length!==ink.s.length){const ks=new Set(keep);let b=null;for(const st of ink.s)if(!ks.has(st))b=joinBox(b,strokeBox(st));ink.s=keep;d.changed=true;drawInkRect(d.pid,b)}}
 
 /* lasso selection */
 function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-2;i<P.length;j=i,i+=2){const xi=P[i],yi=P[i+1],xj=P[j],yj=P[j+1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
@@ -867,20 +883,26 @@ function selBox(){const ink=S.ink[S.sel.pid];let b=[1e9,1e9,-1e9,-1e9];
 function showSel(){const sh=sheetOf(S.sel.pid);if(!sh)return;sh.querySelector('.selbox')?.remove();const u=parseFloat(sh.style.width)/1000,b=selBox();S.sel.box=b;
  const el=document.createElement('div');el.className='selbox';Object.assign(el.style,{left:b[0]*u-4+'px',top:b[1]*u-4+'px',width:(b[2]-b[0])*u+8+'px',height:(b[3]-b[1])*u+8+'px'});
  el.innerHTML='<div class="acts"><button data-s="dup">Duplicate</button><button data-s="del">Delete</button></div>';
- if(b[1]*u<50)el.querySelector('.acts').style.cssText='bottom:auto;top:calc(100% + 6px)';sh.appendChild(el);drawInk(S.sel.pid)}
-function clearSel(){if(!S.sel)return;const pid=S.sel.pid;S.sel=null;sheetOf(pid)?.querySelector('.selbox')?.remove();drawInk(pid)}
+ if(b[1]*u<50)el.querySelector('.acts').style.cssText='bottom:auto;top:calc(100% + 6px)';sh.appendChild(el)}
+function clearSel(){if(!S.sel)return;const pid=S.sel.pid;S.sel=null;sheetOf(pid)?.querySelector('.selbox')?.remove()}
 pages.addEventListener('click',e=>{const b=e.target.closest('.selbox [data-s]');if(!b||!S.sel)return;const pid=S.sel.pid,before=snap(pid),ink=S.ink[pid];
  if(b.dataset.s==='del'){ink.s=ink.s.filter(s=>!S.sel.ids.has(s.id));ink.t=ink.t.filter(t=>!S.sel.tids.has(t.id));S.sel=null;sheetOf(pid).querySelector('.selbox').remove()}
  else{const ids=new Set(),tids=new Set();for(const s of ink.s.slice())if(S.sel.ids.has(s.id)){const n={...s,id:uid(),p:s.p.map((v,i)=>i%3===2?v:+(v+20).toFixed(1))};ink.s.push(n);ids.add(n.id)}
   for(const t of ink.t.slice())if(S.sel.tids.has(t.id)){const n={...t,id:uid(),x:t.x+20,y:t.y+20};ink.t.push(n);tids.add(n.id)}S.sel={pid,ids,tids}}
  renderTexts(pid);drawInk(pid);if(S.sel)showSel();commit(pid,before)});
 function startMove(e){const sel=S.sel,sh=sheetOf(sel.pid),el=sh.querySelector('.selbox'),r=sh.getBoundingClientRect(),[x0,y0]=localPt(e,r),before=snap(sel.pid);let dx=0,dy=0;el.setPointerCapture?.(e.pointerId);e.preventDefault();
- const u=r.width/1000;gesture={ids:[e.pointerId],move(ev){const [x,y]=localPt(ev,r);dx=x-x0;dy=y-y0;el.style.transform=`translate(${dx*u}px,${dy*u}px)`;
+ const u=r.width/1000,ic=sh.querySelector('canvas.ink'),k=ic&&ic.width?ic.width/1000:u,picked=S.ink[sel.pid].s.filter(st=>sel.ids.has(st.id));
+ let box=null;for(const st of picked)box=joinBox(box,strokeBox(st));
+ // paint the selection once onto its own layer and take it off the page; while dragging only that layer moves
+ let lay=null;if(box&&ic){lay=document.createElement('canvas');lay.className='live';lay.width=Math.ceil((box[2]-box[0])*k);lay.height=Math.ceil((box[3]-box[1])*k);
+  lay.style.inset='auto';Object.assign(lay.style,{left:box[0]*u+'px',top:box[1]*u+'px',width:(box[2]-box[0])*u+'px',height:(box[3]-box[1])*u+'px',willChange:'transform'});
+  const lx=lay.getContext('2d');lx.translate(-box[0]*k,-box[1]*k);paintInk(lx,picked,k);sh.insertBefore(lay,sh.querySelector('.texts'));drawInkRect(sel.pid,box,sel.ids)}
+ gesture={ids:[e.pointerId],move(ev){const [x,y]=localPt(ev,r);dx=x-x0;dy=y-y0;el.style.transform=`translate(${dx*u}px,${dy*u}px)`;if(lay)lay.style.transform=`translate(${dx*u}px,${dy*u}px)`;
    for(const t of S.ink[sel.pid].t)if(sel.tids.has(t.id)){const tb=sh.querySelector(`.tbox[data-id="${CSS.escape(t.id)}"]`);if(tb)tb.style.transform=`translate(${dx*u}px,${dy*u}px)`}
-   cancelAnimationFrame(startMove.raf);startMove.raf=requestAnimationFrame(()=>drawInk(sel.pid,dx,dy))},
-  end(){cancelAnimationFrame(startMove.raf);el.style.transform='';if(Math.abs(dx)+Math.abs(dy)<.5)return drawInk(sel.pid);const ink=S.ink[sel.pid];
+   },
+  end(){el.style.transform='';lay&&lay.remove();if(Math.abs(dx)+Math.abs(dy)<.5)return drawInkRect(sel.pid,box);const ink=S.ink[sel.pid];
    ink.s=ink.s.map(s=>sel.ids.has(s.id)?{...s,p:s.p.map((v,i)=>i%3===2?v:+(v+(i%3?dy:dx)).toFixed(1))}:s);
-   ink.t=ink.t.map(t=>sel.tids.has(t.id)?{...t,x:t.x+dx,y:t.y+dy}:t);renderTexts(sel.pid);showSel();commit(sel.pid,before)}}}
+   ink.t=ink.t.map(t=>sel.tids.has(t.id)?{...t,x:t.x+dx,y:t.y+dy}:t);drawInkRect(sel.pid,box&&joinBox(box,[box[0]+dx,box[1]+dy,box[2]+dx,box[3]+dy]));renderTexts(sel.pid);showSel();commit(sel.pid,before)}}}
 
 /* text boxes */
 function renderTexts(pid){const sh=sheetOf(pid),L=sh&&sh.querySelector('.texts');if(!L)return;const u=parseFloat(sh.style.width)/1000;const ink=S.ink[pid]||{t:[]};
@@ -1254,7 +1276,7 @@ async function start(){renderTools();histBtns();status();
  B.watchNbs((l,m)=>{onNbs(l,m)},e=>{console.error(e);syncErr='Sync stopped: reload the page';status()});
  if(mode==='local'||mode==='drive')firstData=true;if(mode==='drive'){B.start();if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('offline support unavailable',e))}}
 start();
-window.__S=S;Object.defineProperty(window,'__B',{get:()=>B});window.__saveNb=saveNb;window.__DRIVE=DRIVE;
+window.__S=S;window.__drawInk=drawInk;Object.defineProperty(window,'__B',{get:()=>B});window.__saveNb=saveNb;window.__DRIVE=DRIVE;
 }
 </script>
 </body>
