@@ -1,6 +1,6 @@
 // Study Notes offline support: keeps the app and its PDF libraries on the device.
 const V = 'sn-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+const SHELL = ['/', '/manifest.webmanifest', '/icon-v2-192.png', '/icon-v2-512.png', '/apple-touch-icon-v2.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -8,6 +8,10 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   if (url.origin === location.origin) {
     if (url.pathname.startsWith('/auth/')) return;           // sign-in: always live
+    if (url.pathname === '/manifest.webmanifest') {           // app name/icon: newest when online
+      e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(V).then(x => x.put(req, c)); return r; }).catch(() => caches.match(req)));
+      return;
+    }
     if (req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
       // App page: newest version when online, saved copy when offline.
       e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(V).then(x => x.put('/', c)); return r; })

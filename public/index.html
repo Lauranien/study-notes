@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Prodichis</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
+<link rel="icon" href="/favicon-v2-32.png" sizes="32x32"><link rel="icon" href="/icon-v2-192.png" sizes="192x192">
 <meta name="theme-color" content="#1c1b18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -182,7 +182,7 @@ mark{background:var(--acc);color:#111;border-radius:2px;padding:0 1px}
 body.in-nb #side,body.in-nb #home,body.in-nb #tabs{display:none!important}body.in-nb #app{grid-template-columns:minmax(0,1fr)}
 body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15.5px;margin:2px 8px 14px}
-.logo{width:22px;height:22px;border-radius:5px;background:var(--acc);display:grid;place-items:center;flex:none}.logo::after{content:"";width:9px;height:12px;border-radius:1.5px;background:var(--accInk);opacity:.85}
+.logo{width:22px;height:22px;border-radius:5px;flex:none;display:block}
 .nav{display:flex;align-items:center;gap:10px;padding:0 10px;min-height:38px;border-radius:8px;color:var(--mute);font-weight:600;font-size:14px;text-align:left;width:100%}
 .nav svg{width:18px;height:18px}.nav:hover{background:var(--sel)}.nav.on{background:var(--sel);color:var(--ink)}.nav .n{margin-left:auto;font-size:12px;font-weight:500;opacity:.75}
 .nav.dim{opacity:.55;cursor:default}.nav.dim:hover{background:none}
@@ -265,7 +265,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 <body>
 <div id="app">
  <aside id="side">
-  <div class="brand"><i class="logo"></i>Prodichis</div>
+  <div class="brand"><img class="logo" src="/icon-v2-192.png" alt="">Prodichis</div>
   <button class="nav on" data-view="all"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z"/></svg>All notebooks<span class="n" id="nAll"></span></button>
   <button class="nav" data-view="recent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</button>
   <div class="sec">Folders</div>
