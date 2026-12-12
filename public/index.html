@@ -1451,7 +1451,7 @@ function alphaBounds(cv,res){const s=Math.min(1,(res||256)/Math.max(cv.width,cv.
  for(let y=0;y<h;y++)for(let i=0;i<w;i++)if(d[(y*w+i)*4+3]>16){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
  return x1<0?null:[x0/s,y0/s,(x1+1)/s,(y1+1)/s]}
 function mkCompose(fast){const P=mkPad(),W=MK.W+2*P,H=MK.H+2*P,cut=mkCv(W,H),x=cut.getContext('2d');
- x.drawImage(MK.img,P,P);x.globalCompositeOperation='destination-in';x.drawImage(MK.mask,P,P);x.globalCompositeOperation='source-over';
+ x.drawImage(MK.img,P,P);x.globalCompositeOperation='destination-in';x.drawImage(binMask(),P,P);x.globalCompositeOperation='source-over';
  const txt=$('#mkText').value.trim();
  if(txt){const b=MK.bounds||[0,0,MK.W,MK.H],bw=Math.max(b[2]-b[0],MK.W*.3);let fs=clamp(bw*.11,16,MK.W*.14);x.font=`700 ${fs}px Figtree, system-ui, sans-serif`;
   const tw=x.measureText(txt).width;if(tw>MK.W*.96){fs*=MK.W*.96/tw;x.font=`700 ${fs}px Figtree, system-ui, sans-serif`}
@@ -1460,8 +1460,28 @@ function mkCompose(fast){const P=mkPad(),W=MK.W+2*P,H=MK.H+2*P,cut=mkCv(W,H),x=c
  const R=fast?0:[0,.012,.026][MK.border]*Math.max(MK.W,MK.H),out=mkCv(W,H),o=out.getContext('2d');
  if(R>0){const sil=mkCv(W,H),q=sil.getContext('2d');q.drawImage(cut,0,0);q.globalCompositeOperation='source-in';q.fillStyle='#fff';q.fillRect(0,0,W,H);hardAlpha(sil,6,30);
   const ring=mkCv(W,H),g=ring.getContext('2d');for(const f of [1,.72,.44,.18])for(let k=0,n=f>.5?48:24;k<n;k++){const a=k/n*Math.PI*2;g.drawImage(sil,Math.cos(a)*R*f,Math.sin(a)*R*f)}g.drawImage(sil,0,0);
-  hardAlpha(ring,60,190);o.drawImage(ring,0,0)}
+  hardAlpha(ring,120,136);o.drawImage(ring,0,0)}
  o.drawImage(cut,0,0);return out}
+// Cut-out mask is all-or-nothing: each pixel fully kept or fully removed.
+function binMask(){const m=MK.mask,c=MK.bin||(MK.bin=mkCv(m.width,m.height));if(c.width!==m.width||c.height!==m.height){c.width=m.width;c.height=m.height}const x=c.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,c.width,c.height);x.drawImage(m,0,0);hardAlpha(c,127,128);return c}
+// After auto cut-out: make it all-or-nothing, drop specks that are not part of the main subject, fill small holes.
+function cleanMask(cv){const W=cv.width,H=cv.height,N=W*H,x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,W,H),d=id.data,on=new Uint8Array(N);
+ for(let i=0;i<N;i++)on[i]=d[i*4+3]>=128?1:0;
+ const lab=new Int32Array(N),st=new Int32Array(N);
+ const comps=val=>{const sizes=[0],edge=[0];lab.fill(0);let n=0;
+  for(let i=0;i<N;i++){if(on[i]!==val||lab[i])continue;n++;let sz=0,e=0,sp=0;st[sp++]=i;lab[i]=n;
+   while(sp){const p=st[--sp];sz++;const px=p%W,py=(p-px)/W;if(px===0||py===0||px===W-1||py===H-1)e=1;
+    if(px>0&&on[p-1]===val&&!lab[p-1]){lab[p-1]=n;st[sp++]=p-1}if(px<W-1&&on[p+1]===val&&!lab[p+1]){lab[p+1]=n;st[sp++]=p+1}
+    if(py>0&&on[p-W]===val&&!lab[p-W]){lab[p-W]=n;st[sp++]=p-W}if(py<H-1&&on[p+W]===val&&!lab[p+W]){lab[p+W]=n;st[sp++]=p+W}}
+   sizes.push(sz);edge.push(e)}return{sizes,edge}};
+ let {sizes}=comps(1);const big=Math.max(0,...sizes);
+ for(let i=0;i<N;i++)if(on[i]&&sizes[lab[i]]<Math.max(big*.03,N*.0004))on[i]=0;
+ const bg=comps(0);for(let i=0;i<N;i++)if(!on[i]&&!bg.edge[lab[i]]&&bg.sizes[lab[i]]<N*.004)on[i]=1;
+ // smooth the outline: blur the shape a little, then cut it again at the halfway line
+ const r=Math.max(2,Math.round(Math.max(W,H)*.006));let f=new Float32Array(N);for(let i=0;i<N;i++)f[i]=on[i];const t=new Float32Array(N);
+ for(let pass=0;pass<2;pass++){for(let y=0;y<H;y++){let acc=0;const o=y*W;for(let i=-r;i<=r;i++)acc+=f[o+clamp(i,0,W-1)];for(let i=0;i<W;i++){t[o+i]=acc/(2*r+1);acc+=f[o+Math.min(W-1,i+r+1)]-f[o+Math.max(0,i-r)]}}
+  for(let xx=0;xx<W;xx++){let acc=0;for(let i=-r;i<=r;i++)acc+=t[clamp(i,0,H-1)*W+xx];for(let i=0;i<H;i++){f[i*W+xx]=acc/(2*r+1);acc+=t[Math.min(H-1,i+r+1)*W+xx]-t[Math.max(0,i-r)*W+xx]}}}
+ for(let i=0;i<N;i++){d[i*4]=d[i*4+1]=d[i*4+2]=255;d[i*4+3]=f[i]>=.5?255:0}x.putImageData(id,0,0)}
 function hardAlpha(cv,lo,hi){const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data,k=255/(hi-lo);for(let i=3;i<d.length;i+=4){const v=d[i];d[i]=v<=lo?0:v>=hi?255:(v-lo)*k|0}x.putImageData(id,0,0)}
 function mkDraw(fast){if(!MK.img)return;const c=$('#stkCv'),x=c.getContext('2d'),P=mkPad(),k=c.width/(MK.W+2*P);x.clearRect(0,0,c.width,c.height);
  if(MK.mode==='trace'||MK.mode==='erase'||MK.mode==='restore'){x.globalAlpha=.3;x.drawImage(MK.img,P*k,P*k,MK.W*k,MK.H*k);x.globalAlpha=1}
@@ -1508,7 +1528,7 @@ async function mkAuto(){if(MK.busy||!MK.img)return;MK.mode='auto';MK.busy=true;m
    w.onerror=ev=>{ev.preventDefault?.();MK.worker=null;bad(new Error(ev.message||'the cut-out tool could not start'))};
    w.postMessage({blob,base:location.origin+'/bgr/'})});
   ls.set('bgrReady',true);MK.lastAutoMs=Math.round(performance.now()-t0);
-  if(!MK.img)return;const im=await loadImg(res);const x=MK.mask.getContext('2d');x.globalCompositeOperation='copy';x.drawImage(im,0,0,MK.W,MK.H);x.globalCompositeOperation='source-over';URL.revokeObjectURL(im.src);hardAlpha(MK.mask,105,150);
+  if(!MK.img)return;const im=await loadImg(res);const x=MK.mask.getContext('2d');x.globalCompositeOperation='copy';x.drawImage(im,0,0,MK.W,MK.H);x.globalCompositeOperation='source-over';URL.revokeObjectURL(im.src);cleanMask(MK.mask);
   MK.bounds=alphaBounds(MK.mask);mkMsg(MK.bounds?'':'No clear subject found. Try Trace, or use the whole photo.')}
  catch(e){console.error(e);if(MK.img){fillMask();MK.bounds=null}mkMsg('Auto cut-out did not work here ('+String(e.message||e).slice(0,90)+'). Try Trace instead.')}
  MK.busy=false;mkSync();mkDraw()}
