@@ -839,10 +839,10 @@ function startPan(e){pages.setPointerCapture?.(e.pointerId);let vx=0,vy=0,lt=per
   end(){if(performance.now()-lt>80)return;let last=performance.now();const step=t=>{const dt=t-last;last=t;scroller.scrollLeft-=vx*dt;scroller.scrollTop-=vy*dt;vx*=Math.pow(.995,dt);vy*=Math.pow(.995,dt);if(Math.hypot(vx,vy)>.02)startPan.raf=requestAnimationFrame(step)};startPan.raf=requestAnimationFrame(step)}}}
 function startPinch(){cancelAnimationFrame(startPan.raf);const ids=[...ptrs.entries()].filter(([,p])=>p.t==='touch').slice(0,2).map(([i])=>i);const P=()=>ids.map(i=>ptrs.get(i)).filter(Boolean);
  const [a,b]=P();const d0=Math.hypot(a.x-b.x,a.y-b.y)||1,sr=scroller.getBoundingClientRect();let mx0=(a.x+b.x)/2-sr.left,my0=(a.y+b.y)/2-sr.top,r=1,mx=mx0,my=my0;
- const ox=scroller.scrollLeft+mx0,oy=scroller.scrollTop+my0;pages.style.transformOrigin=ox+'px '+oy+'px';
+ const ox=scroller.scrollLeft+mx0,oy=scroller.scrollTop+my0;pages.style.transformOrigin=ox+'px '+oy+'px';pages.style.willChange='transform';
  gesture={ids,move(){const q=P();if(q.length<2)return;r=clamp(Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y)/d0,.5/S.zoom,4/S.zoom);mx=(q[0].x+q[1].x)/2-sr.left;my=(q[0].y+q[1].y)/2-sr.top;
    pages.style.transform=`translate(${mx-mx0}px,${my-my0}px) scale(${r})`;mAdd('zoomev',0)},
-  end(){const a=anchorAt(sr.left+mx,sr.top+my);pages.style.transform='';setZoom(S.zoom*r,true);restoreAnchor(a)}}}
+  end(){const a=anchorAt(sr.left+mx,sr.top+my);pages.style.transform='';pages.style.willChange='';setZoom(S.zoom*r,true);restoreAnchor(a)}}}
 
 function startDraw(e,sh){const pid=sh.parentNode.dataset.id;pickText(null,null);if(!mounted.has(pid))mount(pid);const r=sh.getBoundingClientRect();
  if(S.sel&&S.sel.pid!==pid)clearSel();if(S.tool!=='lasso'&&S.sel)clearSel();
@@ -1034,9 +1034,9 @@ function restoreAnchor(a){if(!a||!a.sh.isConnected)return;const r=a.sh.getBoundi
 // Touchpad pinch / Ctrl+wheel: like a touch pinch, scale on the graphics chip while zooming, resize once when it stops
 let wz=null;
 scroller.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();mAdd('zoomev',0);
- if(!wz){const sr=scroller.getBoundingClientRect(),mx=e.clientX-sr.left,my=e.clientY-sr.top,ox=scroller.scrollLeft+mx,oy=scroller.scrollTop+my;pages.style.transformOrigin=ox+'px '+oy+'px';wz={r:1,mx,my,ox,oy,t:0,cx:e.clientX,cy:e.clientY}}
- wz.r=clamp(wz.r*Math.exp(-e.deltaY*.01),.25/S.zoom,4/S.zoom);pages.style.transform=`scale(${wz.r})`;clearTimeout(wz.t);wz.t=setTimeout(endWheelZoom,180)},{passive:false});
-function endWheelZoom(){const w=wz;if(!w)return;wz=null;const a=anchorAt(w.cx,w.cy);pages.style.transform='';setZoom(S.zoom*w.r,true);restoreAnchor(a)}
+ if(!wz){const sr=scroller.getBoundingClientRect(),mx=e.clientX-sr.left,my=e.clientY-sr.top,ox=scroller.scrollLeft+mx,oy=scroller.scrollTop+my;pages.style.transformOrigin=ox+'px '+oy+'px';pages.style.willChange='transform';wz={r:1,mx,my,ox,oy,t:0,cx:e.clientX,cy:e.clientY}}
+ wz.r=clamp(wz.r*Math.exp(-e.deltaY*.01),.25/S.zoom,4/S.zoom);pages.style.transform=`scale(${wz.r})`;clearTimeout(wz.t);wz.t=setTimeout(endWheelZoom,350)},{passive:false});
+function endWheelZoom(){const w=wz;if(!w)return;wz=null;const a=anchorAt(w.cx,w.cy);pages.style.transform='';pages.style.willChange='';setZoom(S.zoom*w.r,true);restoreAnchor(a)}
 let spaceTool=null;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classList.contains('show'))return closePanel();if(G.el.classList.contains('show')){if(e.key==='Escape')closeGrid();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();return openSearch()}
  const typing=e.target.closest&&e.target.closest('input,.tx');if(typing||!S.cur)return;const k=e.key.toLowerCase();
