@@ -654,10 +654,12 @@ function renderSettings(){const t=ls.get('theme','auto'),body=$('#panel').queryS
  body.innerHTML=`<div class="srow"><h4>Appearance</h4><div class="seg" id="themeSeg">${[['auto','Match device'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button data-th="${k}" class="${t===k?'on':''}">${l}</button>`).join('')}</div></div>
  <div class="srow"><h4>Sync</h4><p>${esc(sy.title||'')}${drive&&DRIVE.lastSync?` <span style="color:var(--mute)">· last synced ${new Date(DRIVE.lastSync).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>`:''}</p>
   ${drive?`<div class="btns">${out?'<button data-s="in">Sign in to Google Drive</button>':'<button data-s="now">Sync now</button><button data-s="folder">Open the Drive folder</button><button data-s="out">Sign out</button>'}</div>`:''}</div>
+ <div class="srow"><h4>Stroke painting</h4><p style="color:var(--mute);font-size:13.5px">How lines are painted on screen. Your saved strokes are the same either way.</p><div class="seg">${[['shape','One shape per stroke'],['classic','Classic']].map(([v,l])=>`<button data-pm="${v}" class="${PAINT===v?'on':''}">${l}</button>`).join('')}</div></div>
  <div class="srow"><h4>Zoom sharpening</h4><p style="color:var(--mute);font-size:13.5px">How often a zooming page is redrawn sharp. Try them on a full page.</p><div class="seg">${[[0,'Fastest'],[100,'100 ms'],[200,'200 ms'],[350,'350 ms']].map(([v,l])=>`<button data-zr="${v}" class="${(RW.rate||0)===v?'on':''}">${l}</button>`).join('')}</div></div>
  <div class="srow"><h4>Backup</h4><p style="color:var(--mute);font-size:13.5px">A single file with all notebooks, drawings, PDFs and photos.</p><div class="btns"><button data-s="backup">Back up</button><button data-s="restore">Restore from a backup</button></div></div>`}
 $('#setBtn').onclick=openSettings;
 $('#panel').addEventListener('click',async e=>{if($('#panel').dataset.kind!=='settings')return;const th=e.target.closest('[data-th]');if(th){ls.set('theme',th.dataset.th);applyTheme();renderSettings();return}
+ const pm=e.target.closest('[data-pm]');if(pm){PAINT=pm.dataset.pm;ls.set('paint',PAINT);for(const pid of mounted)drawInk(pid);renderSettings();return}
  const zr=e.target.closest('[data-zr]');if(zr){RW.rate=+zr.dataset.zr;ls.set('zrate',RW.rate);renderSettings();return}
  const b=e.target.closest('[data-s]');if(!b)return;const k=b.dataset.s;
  if(k==='in')B.signIn();else if(k==='now'){B.syncNow();toast('Syncing…')}else if(k==='folder')window.open('https://drive.google.com/drive/search?q=%22Study%20Notes%22','_blank');
@@ -767,7 +769,27 @@ function strokePath(c,st,k,dx=0,dy=0){const p=st.p,n=p.length/3,X=i=>(p[i*3]+dx)
 function strokeMore(c,st,k,d){const p=st.p,n=p.length/3,X=i=>p[i*3]*k,Y=i=>p[i*3+1]*k;if(n<3)return;
  if(!d.nx){d.nx=1;d.px=X(0);d.py=Y(0)}c.strokeStyle=st.c;c.lineCap=c.lineJoin='round';
  for(let i=d.nx;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2;c.lineWidth=Math.max(.6,wOf(st,p[i*3+2])*k);c.beginPath();c.moveTo(d.px,d.py);c.quadraticCurveTo(X(i),Y(i),mx,my);c.stroke();d.px=mx;d.py=my}d.nx=Math.max(d.nx,n-1)}
-function paintInk(c,strokes,k,sel,dx,dy){for(const pass of ['hl','pen'])for(const st of strokes)if((st.t==='hl')===(pass==='hl')){const m=sel&&sel.has(st.id);strokePath(c,st,k,m?dx:0,m?dy:0)}}
+// "One shape per stroke": the stroke's outline is worked out once (in page units) and filled in one go.
+// The saved stroke never changes; this is only a way of painting it.
+let PAINT=(typeof ls!=='undefined'&&ls.get('paint','shape'))||'shape';const OC=new Map();
+function outline(st){const p=st.p,n=p.length/3,P=new Path2D();if(n<2){const h=Math.max(.3,wOf(st,p[2])/2);P.moveTo(p[0]+h,p[1]);P.arc(p[0],p[1],h,0,Math.PI*2);return P}
+ const pts=[],X=i=>p[i*3],Y=i=>p[i*3+1],W=i=>wOf(st,p[i*3+2]);let px=X(0),py=Y(0),pw=W(0);pts.push([px,py,pw]);
+ for(let i=1;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2,w=W(i);for(let t=.25;t<=1.001;t+=.25){const a=(1-t)*(1-t),b=2*(1-t)*t,cc=t*t;pts.push([a*px+b*X(i)+cc*mx,a*py+b*Y(i)+cc*my,pw+(w-pw)*t])}px=mx;py=my;pw=w}
+ pts.push([X(n-1),Y(n-1),W(n-1)]);
+ const L=[],R=[];for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];let dx=b[0]-a[0],dy=b[1]-a[1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;const h=Math.max(.3,pts[i][2]/2);L.push([pts[i][0]-dy*h,pts[i][1]+dx*h]);R.push([pts[i][0]+dy*h,pts[i][1]-dx*h])}
+ // one quad per piece, all wound the same way, plus round dots at the ends and bends, so overlaps and loops never cancel out
+ let ccw=false;for(let i=0;i<pts.length-1;i++){const q=[L[i],L[i+1],R[i+1],R[i]];let ar=0;for(let j=0;j<4;j++){const u=q[j],v=q[(j+1)%4];ar+=u[0]*v[1]-v[0]*u[1]}if(Math.abs(ar)>1e-6){ccw=ar<0;break}}
+ for(let i=0;i<pts.length-1;i++){const q=[L[i],L[i+1],R[i+1],R[i]],o=ccw?q:q.reverse();P.moveTo(o[0][0],o[0][1]);P.lineTo(o[1][0],o[1][1]);P.lineTo(o[2][0],o[2][1]);P.lineTo(o[3][0],o[3][1]);P.closePath()}
+ const cap=q=>{const h=Math.max(.3,q[2]/2);P.moveTo(q[0]+h,q[1]);P.arc(q[0],q[1],h,0,Math.PI*2,ccw);P.closePath()};cap(pts[0]);cap(pts[pts.length-1]);
+ for(let i=1;i<pts.length-1;i++){const a=pts[i-1],b=pts[i],c2=pts[i+1],d1x=b[0]-a[0],d1y=b[1]-a[1],d2x=c2[0]-b[0],d2y=c2[1]-b[1],l=Math.hypot(d1x,d1y)*Math.hypot(d2x,d2y);if(l&&(d1x*d2x+d1y*d2y)/l<.92)cap(b)}
+ return P}
+function outlineOf(st){const p=st.p,key=st.id+'|'+p.length+'|'+p[0]+'|'+p[1]+'|'+p[p.length-2]+'|'+st.w;let P=OC.get(key);if(!P){P=outline(st);if(OC.size>40000)OC.clear();OC.set(key,P)}return P}
+const asShape=st=>PAINT==='shape'&&st.t==='pen'&&!st.sh;
+function paintInk(c,strokes,k,sel,dx,dy){const base=c.getTransform();let scaled=false;
+ for(const pass of ['hl','pen'])for(const st of strokes)if((st.t==='hl')===(pass==='hl')){const m=sel&&sel.has(st.id);
+  if(asShape(st)){c.setTransform(base.translate(m?dx*k:0,m?dy*k:0).scale(k));scaled=true;c.fillStyle=st.c;c.fill(outlineOf(st))}
+  else{if(scaled){c.setTransform(base);scaled=false}strokePath(c,st,k,m?dx:0,m?dy:0)}}
+ if(scaled)c.setTransform(base)}
 // repaint only the part of the page inside box b (page units), optionally leaving out some strokes
 function drawInkRect(pid,b,skip){const sh=sheetOf(pid),c=sh&&sh.querySelector('canvas.ink');if(!c||!c.width)return;if(!b)return drawInk(pid);
  const x=c.getContext('2d'),k=c.width/1000,x0=Math.floor(b[0]*k)-2,y0=Math.floor(b[1]*k)-2,w=Math.ceil((b[2]-b[0])*k)+4,h=Math.ceil((b[3]-b[1])*k)+4;
@@ -784,8 +806,8 @@ function drawInkNow(pid){const sh=sheetOf(pid),c=sh&&sh.querySelector('canvas.in
 const RW={ok:false,busy:{},want:{},sent:{},ver:{},done:{},rate:ls.get('zrate',0)};
 const bumpInk=pid=>{RW.ver[pid]=(RW.ver[pid]||0)+1};
 try{if(typeof OffscreenCanvas==='function'&&new OffscreenCanvas(1,1).getContext('2d')){
- const src=`const wOf=${wOf.toString()};${strokePath.toString()};${paintInk.toString()};const store={};
- onmessage=e=>{const m=e.data;if(m.strokes)store[m.pid]=m.strokes;if(m.drop){delete store[m.pid];return}if(!m.w)return;
+ const src=`const wOf=${wOf.toString()};let PAINT='shape';const OC=new Map();${strokePath.toString()};${outline.toString()};${outlineOf.toString()};const asShape=${asShape.toString()};${paintInk.toString()};const store={};
+ onmessage=e=>{const m=e.data;if(m.paint)PAINT=m.paint;if(m.strokes)store[m.pid]=m.strokes;if(m.drop){delete store[m.pid];return}if(!m.w)return;
   const c=new OffscreenCanvas(m.w,m.h),x=c.getContext('2d');paintInk(x,store[m.pid]||[],m.w/1000);const bmp=c.transferToImageBitmap();postMessage({pid:m.pid,id:m.id,w:m.w,h:m.h,bmp},[bmp])}`;
  RW.w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));RW.ok=true;
  RW.w.onmessage=e=>{const {pid,id,w,h,bmp}=e.data,q=RW.busy[pid];delete RW.busy[pid];
@@ -798,7 +820,7 @@ function inkTarget(pid,scale=1){const sh=sheetOf(pid);if(!sh)return null;const W
 function requestInk(pid,scale=1){if(!RW.ok){drawInkNow(pid);return}if(!mounted.has(pid))return;
  if(RW.busy[pid]){RW.want[pid]={scale};return}const t=inkTarget(pid,scale);if(!t||!t.w||!t.h)return;
  const ver=RW.ver[pid]||0,dn=RW.done[pid];if(dn&&dn.w===t.w&&dn.h===t.h&&dn.ver===ver){const c=sheetOf(pid)?.querySelector('canvas.ink');if(c&&c.width===t.w&&c.height===t.h)return}
- const s=S.ink[pid]?.s||[],sent=RW.sent[pid],m={pid,w:t.w,h:t.h,id:Math.random()};
+ const s=S.ink[pid]?.s||[],sent=RW.sent[pid],m={pid,w:t.w,h:t.h,id:Math.random(),paint:PAINT};
  if(!sent||sent.ref!==s||sent.len!==s.length){m.strokes=s;RW.sent[pid]={ref:s,len:s.length}}
  RW.busy[pid]={id:m.id,ver,scale};RW.w.postMessage(m)}
 function drawInk(pid){if(RW.ok){bumpInk(pid);RW.done[pid]=null;requestInk(pid)}else drawInkNow(pid)}
@@ -879,13 +901,14 @@ function moveDraw(e){const d=S.drawing;const evs=e.getCoalescedEvents?e.getCoale
  if(!d.raf)d.raf=requestAnimationFrame(()=>{d.raf=0;paintLive(d)})}
 function paintLive(d){const c=d.ctx;if(!c)return;
  if(d.poly){c.clearRect(0,0,d.live.width,d.live.height);c.setLineDash([6,5]);c.strokeStyle='#1d2c8f';c.lineWidth=1.5;c.beginPath();for(let i=0;i<d.poly.length;i+=2)c.lineTo(d.poly[i]*d.k,d.poly[i+1]*d.k);c.closePath();c.stroke();return}
+ if(d.st.t==='pen'&&!d.st.sh&&!d.straight&&PAINT==='shape'){c.clearRect(0,0,d.live.width,d.live.height);c.setTransform(d.k,0,0,d.k,0,0);c.fillStyle=d.st.c;c.fill(outline(d.st));c.setTransform(1,0,0,1,0,0);return}
  if(d.st.t==='pen'&&!d.st.sh&&!d.straight&&d.st.p.length>=9){strokeMore(c,d.st,d.k,d);return}
  c.clearRect(0,0,d.live.width,d.live.height);strokePath(c,d.st,d.k)}
 function endDraw(e){const d=S.drawing;S.drawing=null;if(d.raf)cancelAnimationFrame(d.raf);d.live&&d.live.remove();const pid=d.pid,ink=S.ink[pid];
  if(d.tool==='text'){const [x,y]=d.textAt;addText(pid,x,y,d.before);return}
  if(d.tool==='eraser'){if(d.changed)commit(pid,d.before);return}
  if(d.poly){lassoSelect(pid,d.poly);return}
- if(d.st){clearTimeout(d.holdT);const p=d.st.p;if(d.shp){const b=boxOf(d.st);bbox.delete(d.st);if(!p.length||Math.max(b[2]-b[0],b[3]-b[1])<3)return}else if(!d.straight&&d.raw){const L=d.lz;if(d.A<1)for(let i=1;i<=3;i++){const t=i/4;p.push(L.ex+(d.raw[0]-L.ex)*t,L.ey+(d.raw[1]-L.ey)*t,L.pr)}if(Math.hypot(d.raw[0]-p[p.length-3],d.raw[1]-p[p.length-2])>.6)p.push(d.raw[0],d.raw[1],L.pr)}for(let i=0;i<p.length;i++)p[i]=+p[i].toFixed(i%3===2?2:1);ink.s.push(d.st);const c=d.sh.querySelector('canvas.ink');if(d.st.t==='pen'&&c&&c.width){strokePath(c.getContext('2d'),d.st,c.width/1000);bumpInk(pid);RW.done[pid]=null}else drawInkRect(pid,strokeBox(d.st));commit(pid,d.before)}}
+ if(d.st){clearTimeout(d.holdT);const p=d.st.p;if(d.shp){const b=boxOf(d.st);bbox.delete(d.st);if(!p.length||Math.max(b[2]-b[0],b[3]-b[1])<3)return}else if(!d.straight&&d.raw){const L=d.lz;if(d.A<1)for(let i=1;i<=3;i++){const t=i/4;p.push(L.ex+(d.raw[0]-L.ex)*t,L.ey+(d.raw[1]-L.ey)*t,L.pr)}if(Math.hypot(d.raw[0]-p[p.length-3],d.raw[1]-p[p.length-2])>.6)p.push(d.raw[0],d.raw[1],L.pr)}for(let i=0;i<p.length;i++)p[i]=+p[i].toFixed(i%3===2?2:1);ink.s.push(d.st);const c=d.sh.querySelector('canvas.ink');if(d.st.t==='pen'&&c&&c.width){paintInk(c.getContext('2d'),[d.st],c.width/1000);bumpInk(pid);RW.done[pid]=null}else drawInkRect(pid,strokeBox(d.st));commit(pid,d.before)}}
 function cancelDraw(){const d=S.drawing;if(!d)return;clearTimeout(d.holdT);S.drawing=null;d.live&&d.live.remove();if(d.changed){S.ink[d.pid]=d.before;drawInk(d.pid)}}
 
 const bbox=new WeakMap();
