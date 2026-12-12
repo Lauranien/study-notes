@@ -1457,10 +1457,11 @@ function mkCompose(fast){const P=mkPad(),W=MK.W+2*P,H=MK.H+2*P,cut=mkCv(W,H),x=c
   const cx=clamp(P+(b[0]+b[2])/2,P+x.measureText(txt).width/2,P+MK.W-x.measureText(txt).width/2),cy=Math.min(P+b[3]-fs*.15,P+MK.H-fs*.2);
   x.textAlign='center';x.textBaseline='alphabetic';x.lineJoin='round';x.lineWidth=fs*.24;x.strokeStyle='#fff';x.strokeText(txt,cx,cy);x.fillStyle='#18191d';x.fillText(txt,cx,cy)}
  const R=fast?0:[0,.012,.026][MK.border]*Math.max(MK.W,MK.H),out=mkCv(W,H),o=out.getContext('2d');
- if(R>0){const sil=mkCv(W,H),q=sil.getContext('2d',{willReadFrequently:true});q.drawImage(cut,0,0);q.globalCompositeOperation='source-in';q.fillStyle='#fff';q.fillRect(0,0,W,H);
-  const id=q.getImageData(0,0,W,H),d=id.data;for(let i=3;i<d.length;i+=4){const v=d[i];d[i]=v<24?0:v>96?255:(v-24)*255/72|0}q.putImageData(id,0,0);// solid outline even where the cut-out edge is soft
-  for(const rr of [R,R*.55])for(let i=0;i<24;i++){const a=i/24*Math.PI*2;o.drawImage(sil,Math.cos(a)*rr,Math.sin(a)*rr)}}
+ if(R>0){const sil=mkCv(W,H),q=sil.getContext('2d');q.drawImage(cut,0,0);q.globalCompositeOperation='source-in';q.fillStyle='#fff';q.fillRect(0,0,W,H);hardAlpha(sil,6,30);
+  const ring=mkCv(W,H),g=ring.getContext('2d');for(const f of [1,.72,.44,.18])for(let k=0,n=f>.5?48:24;k<n;k++){const a=k/n*Math.PI*2;g.drawImage(sil,Math.cos(a)*R*f,Math.sin(a)*R*f)}g.drawImage(sil,0,0);
+  hardAlpha(ring,60,190);o.drawImage(ring,0,0)}
  o.drawImage(cut,0,0);return out}
+function hardAlpha(cv,lo,hi){const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data,k=255/(hi-lo);for(let i=3;i<d.length;i+=4){const v=d[i];d[i]=v<=lo?0:v>=hi?255:(v-lo)*k|0}x.putImageData(id,0,0)}
 function mkDraw(fast){if(!MK.img)return;const c=$('#stkCv'),x=c.getContext('2d'),P=mkPad(),k=c.width/(MK.W+2*P);x.clearRect(0,0,c.width,c.height);
  if(MK.mode==='trace'||MK.mode==='erase'||MK.mode==='restore'){x.globalAlpha=.3;x.drawImage(MK.img,P*k,P*k,MK.W*k,MK.H*k);x.globalAlpha=1}
  x.drawImage(mkCompose(fast),0,0,c.width,c.height);
@@ -1506,7 +1507,7 @@ async function mkAuto(){if(MK.busy||!MK.img)return;MK.mode='auto';MK.busy=true;m
    w.onerror=ev=>{ev.preventDefault?.();MK.worker=null;bad(new Error(ev.message||'the cut-out tool could not start'))};
    w.postMessage({blob,base:location.origin+'/bgr/'})});
   ls.set('bgrReady',true);MK.lastAutoMs=Math.round(performance.now()-t0);
-  if(!MK.img)return;const im=await loadImg(res);const x=MK.mask.getContext('2d');x.globalCompositeOperation='copy';x.drawImage(im,0,0,MK.W,MK.H);x.globalCompositeOperation='source-over';URL.revokeObjectURL(im.src);
+  if(!MK.img)return;const im=await loadImg(res);const x=MK.mask.getContext('2d');x.globalCompositeOperation='copy';x.drawImage(im,0,0,MK.W,MK.H);x.globalCompositeOperation='source-over';URL.revokeObjectURL(im.src);hardAlpha(MK.mask,105,150);
   MK.bounds=alphaBounds(MK.mask);mkMsg(MK.bounds?'':'No clear subject found. Try Trace, or use the whole photo.')}
  catch(e){console.error(e);if(MK.img){fillMask();MK.bounds=null}mkMsg('Auto cut-out did not work here ('+String(e.message||e).slice(0,90)+'). Try Trace instead.')}
  MK.busy=false;mkSync();mkDraw()}
