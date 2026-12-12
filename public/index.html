@@ -369,7 +369,7 @@ function loadScript(src){return scripts[src]||(scripts[src]=new Promise((res,rej
 async function pdfjs(){await loadScript(PDFJS+'pdf.worker.min.js');await loadScript(PDFJS+'pdf.min.js');const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';return L}
 
 /* ---------- icons and tool settings ---------- */
-const IC={sticker:'<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7l-7 7H6a2 2 0 0 1-2-2z"/><path d="M13 20v-5a2 2 0 0 1 2-2h5"/>',rot90:'<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/>',front:'<rect x="9" y="9" width="11" height="11" rx="1.5" fill="currentColor"/><path d="M15 5V4H4v11h1"/>',back:'<rect x="4" y="4" width="11" height="11" rx="1.5" fill="currentColor"/><path d="M19 9h1v11H9v-1"/>',
+const IC={lup:'<path d="M12 19V6M6 11l6-6 6 6"/>',ldown:'<path d="M12 5v13M6 13l6 6 6-6"/>',sticker:'<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7l-7 7H6a2 2 0 0 1-2-2z"/><path d="M13 20v-5a2 2 0 0 1 2-2h5"/>',rot90:'<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/>',front:'<rect x="9" y="9" width="11" height="11" rx="1.5" fill="currentColor"/><path d="M15 5V4H4v11h1"/>',back:'<rect x="4" y="4" width="11" height="11" rx="1.5" fill="currentColor"/><path d="M19 9h1v11H9v-1"/>',
  
  pen:'<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13 7l4 4"/>',
  hl:'<path d="M9 15l-4 4h6l1-1"/><path d="M8 14l7-9 5 4-8 8z"/>',
@@ -790,6 +790,7 @@ function mount(pid){const p=pageById(pid),sh=sheetOf(pid);if(!p||!sh||mounted.ha
  if(p.type==='pdf'){const c=document.createElement('canvas');c.className='bg';sh.appendChild(c);sh.classList.add('loading-bg');renderPdf(p)}
  const sk=document.createElement('div');sk.className='stks';sh.appendChild(sk);
  const ink=document.createElement('canvas');ink.className='ink';sh.appendChild(ink);
+ const sk2=document.createElement('div');sk2.className='stks up';sh.appendChild(sk2);
  const tx=document.createElement('div');tx.className='texts';sh.appendChild(tx);sizeInk(pid);drawInk(pid);renderTexts(pid);renderStks(pid)}
 function unmount(pid){if(!mounted.has(pid)||S.drawing?.pid===pid)return;mounted.delete(pid);const sh=sheetOf(pid);if(!sh)return;
  for(const c of sh.querySelectorAll('canvas')){c.width=c.height=0}sh.querySelectorAll('canvas,img,.texts,.selbox,.stks,.stksel,.stkbar').forEach(x=>x.remove());sh.classList.remove('loading-bg')}
@@ -903,7 +904,7 @@ function startDraw(e,sh){const pid=sh.parentNode.dataset.id;pickText(null,null);
  if(S.tool==='text'){d.textAt=localPt(e,r);return}
  if(S.tool==='lasso'&&S.sel)clearSel();
  if(S.tool==='eraser'){d.changed=false;erase(d,localPt(e,r));return}
- const ink=sh.querySelector('canvas.ink');const live=document.createElement('canvas');live.className='live';live.width=ink.width;live.height=ink.height;sh.insertBefore(live,sh.querySelector('.texts'));d.live=live;d.ctx=live.getContext('2d');d.k=live.width/1000;
+ const ink=sh.querySelector('canvas.ink');const live=document.createElement('canvas');live.className='live';live.width=ink.width;live.height=ink.height;sh.insertBefore(live,sh.querySelector('.stks.up')||sh.querySelector('.texts'));d.live=live;d.ctx=live.getContext('2d');d.k=live.width/1000;
  const [x,y]=localPt(e,r);
  if(S.tool==='lasso'){d.poly=[x,y];return}
  if(S.tool==='shape'){d.shp={x0:x,y0:y};d.st={id:uid(),t:'pen',sh:1,c:S.col.shape,w:SIZES.shape[S.sz.shape],p:[]};return}
@@ -970,7 +971,7 @@ function startMove(e){const sel=S.sel,sh=sheetOf(sel.pid),el=sh.querySelector('.
  // paint the selection once onto its own layer and take it off the page; while dragging only that layer moves
  let lay=null;if(box&&ic){lay=document.createElement('canvas');lay.className='live';lay.width=Math.ceil((box[2]-box[0])*k);lay.height=Math.ceil((box[3]-box[1])*k);
   lay.style.inset='auto';Object.assign(lay.style,{left:box[0]*u+'px',top:box[1]*u+'px',width:(box[2]-box[0])*u+'px',height:(box[3]-box[1])*u+'px',willChange:'transform'});
-  const lx=lay.getContext('2d');lx.translate(-box[0]*k,-box[1]*k);paintInk(lx,picked,k);sh.insertBefore(lay,sh.querySelector('.texts'));drawInkRect(sel.pid,box,sel.ids)}
+  const lx=lay.getContext('2d');lx.translate(-box[0]*k,-box[1]*k);paintInk(lx,picked,k);sh.insertBefore(lay,sh.querySelector('.stks.up')||sh.querySelector('.texts'));drawInkRect(sel.pid,box,sel.ids)}
  gesture={ids:[e.pointerId],move(ev){const [x,y]=localPt(ev,r);dx=x-x0;dy=y-y0;el.style.transform=`translate(${dx*u}px,${dy*u}px)`;if(lay)lay.style.transform=`translate(${dx*u}px,${dy*u}px)`;
    for(const t of S.ink[sel.pid].t)if(sel.tids.has(t.id)){const tb=sh.querySelector(`.tbox[data-id="${CSS.escape(t.id)}"]`);if(tb)tb.style.transform=`translate(${dx*u}px,${dy*u}px)`}
    },
@@ -1174,14 +1175,14 @@ async function exportPdf(nb,only){if(!nb)return;flush();busy(true,'Making PDF…
  try{await loadScript(PDFLIB);const {PDFDocument}=window.PDFLib;const out=await PDFDocument.create();const src={},inks=await inkFor(nb);
   for(const p of only?nb.pages.filter(p=>only.has(p.id)):nb.pages){const ink=inks[p.id]||{s:[],t:[]},has=ink.s.length||ink.t.length||ink.g?.length;const pw=p.type==='pdf'?p.w:595,ph=pw*p.h/p.w,k=Math.min(2400/1000,Math.sqrt(16e6/(1000*1000*p.h/p.w)));
    const c=document.createElement('canvas');c.width=Math.round(1000*k);c.height=Math.round(1000*p.h/p.w*k);const x=c.getContext('2d');
-   const overlay=async()=>{x.clearRect(0,0,c.width,c.height);await paintStks(x,ink.g,k);paintInk(x,ink.s,k);paintTexts(x,ink.t,k);return out.embedPng(await canvasBytes(c))};
+   const overlay=async()=>{x.clearRect(0,0,c.width,c.height);await paintStks(x,ink.g,k);paintInk(x,ink.s,k);await paintStks(x,ink.g,k,1);paintTexts(x,ink.t,k);return out.embedPng(await canvasBytes(c))};
    let page=null;
    if(p.type==='pdf'){try{if(!src[p.asset])src[p.asset]=PDFDocument.load(await (await B.blob(p.asset)).arrayBuffer(),{ignoreEncryption:true});const [cp]=await out.copyPages(await src[p.asset],[p.n-1]);
      if(cp.getRotation().angle%360===0){page=out.addPage(cp);if(has){const cb=cp.getCropBox();page.drawImage(await overlay(),{x:cb.x,y:cb.y,width:cb.width,height:cb.height})}}}catch(e){console.warn('fallback raster',e)}
-    if(!page){const doc=await getPdf(p.asset),pg=await doc.getPage(p.n),vp=pg.getViewport({scale:c.width/pg.getViewport({scale:1}).width});await pg.render({canvasContext:x,viewport:vp}).promise;await paintStks(x,ink.g,k);paintInk(x,ink.s,k);paintTexts(x,ink.t,k);
+    if(!page){const doc=await getPdf(p.asset),pg=await doc.getPage(p.n),vp=pg.getViewport({scale:c.width/pg.getViewport({scale:1}).width});await pg.render({canvasContext:x,viewport:vp}).promise;await paintStks(x,ink.g,k);paintInk(x,ink.s,k);await paintStks(x,ink.g,k,1);paintTexts(x,ink.t,k);
      page=out.addPage([pw,ph]);page.drawImage(await out.embedJpg(await canvasBytes(c,'image/jpeg',.9)),{x:0,y:0,width:pw,height:ph})}}
    else if(p.type==='img'){page=out.addPage([pw,ph]);page.drawImage(await out.embedJpg(new Uint8Array(await (await B.blob(p.asset)).arrayBuffer())),{x:0,y:0,width:pw,height:ph});if(has)page.drawImage(await overlay(),{x:0,y:0,width:pw,height:ph})}
-   else{paintPaper(x,p.paper,k,1000,1000*p.h/p.w);await paintStks(x,ink.g,k);paintInk(x,ink.s,k);paintTexts(x,ink.t,k);page=out.addPage([pw,ph]);page.drawImage(await out.embedPng(await canvasBytes(c)),{x:0,y:0,width:pw,height:ph})}
+   else{paintPaper(x,p.paper,k,1000,1000*p.h/p.w);await paintStks(x,ink.g,k);paintInk(x,ink.s,k);await paintStks(x,ink.g,k,1);paintTexts(x,ink.t,k);page=out.addPage([pw,ph]);page.drawImage(await out.embedPng(await canvasBytes(c)),{x:0,y:0,width:pw,height:ph})}
    c.width=0}
   const bytes=await out.save();await saveFile((nb.name||'Notebook').replace(/[\\/:*?"<>|]/g,'')+(only?' (selected pages)':'')+'.pdf',new Blob([bytes],{type:'application/pdf'}))}
  catch(e){console.error(e);toast('Could not make the PDF: '+(e.message||e.code||e))}busy(false)}
@@ -1243,7 +1244,7 @@ async function renderThumb(p,c,inkArg){const W=c.clientWidth||150,w=Math.round(W
  try{if(p.type==='blank')paintPaper(x,p.paper,k,1000,1000*p.h/p.w);else{x.fillStyle='#fff';x.fillRect(0,0,w,h);
   if(p.type==='img'){const u=B.url(p.asset)||await B.prep?.(p.asset);if(u)x.drawImage(await loadUrl(u),0,0,w,h)}
   else{const job=pdfQ.then(async()=>{if(!c.isConnected)return;const doc=await getPdf(p.asset),pg=await doc.getPage(p.n);await pg.render({canvasContext:x,viewport:pg.getViewport({scale:w/pg.getViewport({scale:1}).width})}).promise});pdfQ=job.catch(()=>{});await job}}}catch(e){console.warn(e)}
- const ink=inkArg||S.ink[p.id];if(ink&&(inkArg||!S.hidden.has(p.id))){await paintStks(x,ink.g,k);paintInk(x,ink.s,k);paintTexts(x,ink.t,k)}}
+ const ink=inkArg||S.ink[p.id];if(ink&&(inkArg||!S.hidden.has(p.id))){await paintStks(x,ink.g,k);paintInk(x,ink.s,k);await paintStks(x,ink.g,k,1);paintTexts(x,ink.t,k)}}
 const selIds=()=>S.nbs[S.cur].pages.filter(p=>G.sel.has(p.id)).map(p=>p.id);
 function tapCell(pid){const nb=S.nbs[S.cur];if(G.selMode){G.sel.has(pid)?G.sel.delete(pid):G.sel.add(pid);GB.querySelector(`.gcell[data-id="${CSS.escape(pid)}"]`)?.classList.toggle('sel',G.sel.has(pid));$('#gAll').textContent=G.sel.size===nb.pages.length?'Select none':'Select all';renderGbar();return}
  const i=nb.pages.findIndex(p=>p.id===pid);closeGrid();requestAnimationFrame(()=>goPage(i+1))}
@@ -1355,12 +1356,13 @@ P.addEventListener('click',e=>{const b=e.target.closest('.res');if(!b)return;con
 // The collection is one synced document 'stklib' with items {id,f,ar,at}.
 const STK=[90,150,240,380],STKN=['S','M','L','XL'];
 S.lib=[];S.ssel=null;
+const seqAt=g=>{const s=S.ssel&&S.ink[S.ssel.pid];return s?stkSeq(s.g).indexOf(g):0},seqLen=()=>{const s=S.ssel&&S.ink[S.ssel.pid];return s?s.g.length+1:1};
 const stkWH=g=>{const L=STK[g.z]??STK[1],ar=g.ar||1;return ar>=1?[L/ar,L]:[L,L*ar]};
 function stkSrc(img,f){const u=B.url(f);if(u){img.src=u;return}B.prep?.(f).then(u=>{if(u)img.src=u}).catch(()=>{})}
-function renderStks(pid){const sh=sheetOf(pid),L=sh&&sh.querySelector('.stks');if(!L)return;const u=parseFloat(sh.style.width)/1000,list=(S.ink[pid]&&S.ink[pid].g)||[];
- L.style.display=S.hidden.has(pid)?'none':'';
- const have=new Map([...L.children].map(el=>[el.dataset.id,el]));
- list.forEach((g,i)=>{let el=have.get(g.id);have.delete(g.id);
+const stkSeq=list=>[...list.filter(g=>!g.a),null,...list.filter(g=>g.a)];// null = the lines layer
+function renderStks(pid){const sh=sheetOf(pid),Ls=sh&&sh.querySelectorAll('.stks');if(!Ls||Ls.length<2)return;const u=parseFloat(sh.style.width)/1000,list=(S.ink[pid]&&S.ink[pid].g)||[];
+ const have=new Map();for(const L of Ls){L.style.display=S.hidden.has(pid)?'none':'';for(const el of L.children)have.set(el.dataset.id,el)}
+ for(const [L,part] of [[Ls[0],list.filter(g=>!g.a)],[Ls[1],list.filter(g=>g.a)]])part.forEach((g,i)=>{let el=have.get(g.id);have.delete(g.id);
   if(!el){el=document.createElement('img');el.alt='';el.draggable=false;el.dataset.id=g.id;el.dataset.f=g.f;stkSrc(el,g.f)}else if(el.dataset.f!==g.f){el.dataset.f=g.f;stkSrc(el,g.f)}
   const [w,h]=stkWH(g);Object.assign(el.style,{left:(g.x-w/2)*u+'px',top:(g.y-h/2)*u+'px',width:w*u+'px',height:h*u+'px',transform:g.r?`rotate(${g.r}deg)`:''});
   if(L.children[i]!==el)L.insertBefore(el,L.children[i]||null)});
@@ -1374,7 +1376,7 @@ function renderStkSel(){const g=selStk(),sh=g&&sheetOf(S.ssel.pid);pages.querySe
  Object.assign(box.style,{left:(g.x-w/2)*u-3+'px',top:(g.y-h/2)*u-3+'px',width:w*u+6+'px',height:h*u+6+'px',transform:g.r?`rotate(${g.r}deg)`:''});
  let bar=sh.querySelector('.stkbar');if(!bar){bar=document.createElement('div');bar.className='stkbar';sh.appendChild(bar)}
  const html=STKN.map((n,i)=>`<button data-z="${i}" class="${g.z===i?'on':''}" title="Size ${n}" aria-label="Size ${n}">${n}</button>`).join('')+'<i></i>'+
-  `<button data-k="r90" title="Rotate 90°" aria-label="Rotate 90 degrees">${svg('rot90')}</button><button data-k="front" title="Bring to front" aria-label="Bring to front">${svg('front')}</button><button data-k="back" title="Send to back" aria-label="Send to back">${svg('back')}</button><button data-k="del" title="Delete sticker (Delete key)" aria-label="Delete sticker">${svg('trash')}</button>`;
+  `<button data-k="r90" title="Rotate 90°" aria-label="Rotate 90 degrees">${svg('rot90')}</button><button data-k="up" title="Move up a layer${g.a?'':' (over the lines)'}" aria-label="Move up a layer"${seqAt(g)>=seqLen(g)-1?' disabled style="opacity:.35"':''}>${svg('lup')}</button><button data-k="down" title="Move down a layer" aria-label="Move down a layer"${seqAt(g)<=0?' disabled style="opacity:.35"':''}>${svg('ldown')}</button><button data-k="del" title="Delete sticker (Delete key)" aria-label="Delete sticker">${svg('trash')}</button>`;
  if(bar.innerHTML!==html)bar.innerHTML=html;
  const a=(g.r||0)*Math.PI/180,bh=Math.abs(w*Math.sin(a))+Math.abs(h*Math.cos(a)),W=sh.clientWidth,H=sh.clientHeight,bw=bar.offsetWidth,bH=bar.offsetHeight;
  let top=(g.y-bh/2)*u-bH-44;if(top<4)top=Math.min(H-bH-4,(g.y+bh/2)*u+12);
@@ -1383,11 +1385,10 @@ pages.addEventListener('click',e=>{const b=e.target.closest('.stkbar button');if
  if(b.dataset.z!=null){const z=+b.dataset.z;if(g.z===z)return;g.z=z;ls.set('stkSz',z)}
  else{const k=b.dataset.k,i=ink.g.indexOf(g);
   if(k==='r90')g.r=(Math.round((g.r||0)/90)*90+90)%360;
-  else if(k==='front'){if(i===ink.g.length-1)return;ink.g.splice(i,1);ink.g.push(g)}
-  else if(k==='back'){if(i===0)return;ink.g.splice(i,1);ink.g.unshift(g)}
+  else if(k==='up'||k==='down'){const q=stkSeq(ink.g),j=q.indexOf(g),t=j+(k==='up'?1:-1);if(t<0||t>=q.length)return;[q[j],q[t]]=[q[t],q[j]];let up=false;ink.g=[];for(const o of q){if(o===null){up=true;continue}if(up)o.a=1;else delete o.a;ink.g.push(o)}}
   else if(k==='del'){ink.g.splice(i,1);clearStkSel()}}
  renderStks(s.pid);commit(s.pid,before)});
-function hitStk(pid,x,y){const list=(S.ink[pid]&&S.ink[pid].g)||[];
+function hitStk(pid,x,y){const list=stkSeq((S.ink[pid]&&S.ink[pid].g)||[]).filter(Boolean);
  for(let i=list.length-1;i>=0;i--){const g=list[i],[w,h]=stkWH(g),a=-(g.r||0)*Math.PI/180,dx=x-g.x,dy=y-g.y,lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);
   if(Math.abs(lx)<=w/2+4&&Math.abs(ly)<=h/2+4)return g}return null}
 // Sticker tool: press on a sticker to pick and drag it, on the round handle to rotate it. Elsewhere it scrolls.
@@ -1409,13 +1410,13 @@ function placeStk(it){const nb=S.nbs[S.cur];if(!nb||!nb.pages.length)return toas
  const r=sh.getBoundingClientRect(),sr=scroller.getBoundingClientRect(),u=r.width/1000,ph=1000*p.h/p.w;
  const cx=clamp(((Math.max(r.left,sr.left)+Math.min(r.right,sr.right))/2-r.left)/u,60,940),cy=clamp(((Math.max(r.top,sr.top)+Math.min(r.bottom,sr.bottom))/2-r.top)/u,60,Math.max(60,ph-60));
  const before=snap(p.id),ink=S.ink[p.id]||(S.ink[p.id]={s:[],t:[]});ink.g=ink.g||[];
- const g={id:uid(),f:it.f,x:+cx.toFixed(1),y:+cy.toFixed(1),z:ls.get('stkSz',1),r:0,ar:it.ar};ink.g.push(g);
+ const g={id:uid(),f:it.f,x:+cx.toFixed(1),y:+cy.toFixed(1),z:ls.get('stkSz',1),r:0,ar:it.ar,a:1};ink.g.push(g);
  const rec=[it.id,...ls.get('stkRecent',[]).filter(x=>x!==it.id)].slice(0,80);ls.set('stkRecent',rec);
  clearStkSel();S.ssel={pid:p.id,id:g.id};renderStks(p.id);commit(p.id,before)}
 // painting stickers onto a canvas (PDF export, thumbnails, covers)
 const stkImgs={};
 function stkImg(f){return stkImgs[f]||(stkImgs[f]=(async()=>{const u=B.url(f)||await B.prep?.(f);if(!u)throw new Error('missing sticker');return loadUrl(u)})().catch(e=>{delete stkImgs[f];throw e}))}
-async function paintStks(c,list,k){if(!list||!list.length)return;for(const g of list){let im;try{im=await stkImg(g.f)}catch{continue}
+async function paintStks(c,list,k,up){if(!list||!list.length)return;for(const g of list){if(!g.a!==!up)continue;let im;try{im=await stkImg(g.f)}catch{continue}
  const [w,h]=stkWH(g);c.save();c.translate(g.x*k,g.y*k);if(g.r)c.rotate(g.r*Math.PI/180);c.drawImage(im,-w*k/2,-h*k/2,w*k,h*k);c.restore()}}
 // collection
 let stkEditing=false;
