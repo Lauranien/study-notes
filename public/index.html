@@ -213,6 +213,19 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 .cmeta small{display:block;color:var(--mute);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmeta .more{width:28px;height:28px;display:grid;place-items:center;color:var(--mute);margin:-3px -6px 0 0;border-radius:7px}.cmeta .more svg{width:17px;height:17px}.cmeta .more:hover{background:var(--sel)}
 .hnote{color:var(--mute);font-size:14px;padding:30px 4px}
+.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.fcov{display:block;width:100%;aspect-ratio:1.32;position:relative;padding:0;border-radius:3px 8px 6px 6px;background:color-mix(in srgb,var(--acc) 55%,var(--bar));box-shadow:0 1px 2px #0003;margin-top:12%}
+.fcov::before{content:"";position:absolute;left:0;top:-11%;width:42%;height:14%;background:inherit;border-radius:6px 8px 0 0}
+.fcov::after{content:"";position:absolute;inset:16% 0 0 0;background:color-mix(in srgb,var(--acc) 78%,var(--bar));border-radius:5px 7px 6px 6px}
+.fcov span{position:absolute;z-index:1;right:9px;bottom:7px;font-weight:700;font-size:13px;color:var(--accInk);opacity:.75}
+.card.drop .fcov,.nav.drop,.hb.drop{outline:3px solid var(--hot);outline-offset:3px}
+.card.dragging{opacity:.35}
+.hghost{position:fixed;z-index:96;pointer-events:none;width:84px;transform:translate(-50%,-60%) rotate(-3deg);filter:drop-shadow(0 10px 18px #0006)}
+.hghost .cov,.hghost .fcov{margin:0}
+.fsec{display:flex;align-items:center}.fsec button{margin-left:auto;width:26px;height:26px;display:grid;place-items:center;border-radius:7px;color:var(--mute)}.fsec button:hover{background:var(--sel)}.fsec button svg{width:16px;height:16px}
+.fdrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.fdrow svg{flex:none}.fdrow .car{width:10px;flex:none;font-style:normal;font-size:10px;opacity:.7;margin-right:-4px}
+#fdTree .dim{font-weight:500;opacity:.7;font-size:13px}
+#upBtn svg{width:20px;height:20px}
 #tabs{display:none}
 #meter{position:fixed;left:8px;bottom:8px;z-index:130;background:#000d;color:#e6e0d3;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:8px 10px;border-radius:8px;pointer-events:none;max-width:min(560px,96vw)}#meter .mh{color:#d4ad46;margin-bottom:3px}#meter div{display:flex;gap:10px;justify-content:space-between}#meter b{font-weight:600}
 .seg{display:flex;gap:2px;background:var(--desk);border-radius:10px;padding:3px}.seg button{flex:1;height:36px;border-radius:8px;font-size:13.5px;white-space:nowrap;padding:0 6px;font-weight:600;color:var(--mute)}.seg button.on{background:var(--bar);color:var(--ink);box-shadow:0 1px 2px #0002}
@@ -268,8 +281,8 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
   <div class="brand"><img class="logo" src="/icon-v2-192.png" alt="">Prodichis</div>
   <button class="nav on" data-view="all"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z"/></svg>All notebooks<span class="n" id="nAll"></span></button>
   <button class="nav" data-view="recent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</button>
-  <div class="sec">Folders</div>
-  <div class="nav dim"><svg viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10v10H3z"/></svg>Coming soon</div>
+  <div class="sec fsec">Folders<button id="newFdS" title="New folder" aria-label="New folder"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div id="fdTree"></div>
   <div class="grow"></div>
   <button class="nav" id="trashBtn"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Trash</span></button>
   <button class="nav" id="setBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
@@ -279,7 +292,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
  <main id="main">
   <section id="home">
    <div class="hhead">
-    <img class="logo only-p" src="/icon-v2-192.png" alt="" style="margin-right:6px"><h2 id="hTitle">All notebooks</h2>
+    <img class="logo only-p" id="hLogo" src="/icon-v2-192.png" alt="" style="margin-right:6px"><button class="hb" id="upBtn" hidden title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="hTitle" style="overflow:hidden;text-overflow:ellipsis">All notebooks</h2><button class="hb" id="fdMore" hidden title="Folder options" aria-label="Folder options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
     <button class="hsearch" id="findBtn"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Search all notes</button>
     <span class="spacer"></span>
     <button id="sync" type="button"><i></i><span>Connecting…</span></button>
@@ -398,6 +411,7 @@ const S={nbs:{},cur:null,ink:{},tool:ls.get('tool','pen'),col:ls.get('col',{pen:
  hist:[],fut:[],sel:null};
 
 S.col.laser=S.col.laser||'#ff2d2d';S.col.shape=S.col.shape||S.col.pen;if(S.sz.shape==null)S.sz.shape=S.sz.pen;if(S.sz.laser==null)S.sz.laser=1;
+S.fds={};// folders: {id,name,parent,created,updated,trashed?}; a notebook says which folder holds it in nb.folder
 if(!S.smoothBy){const o=ls.get('smooth',2);S.smoothBy={pen:o,hl:o}}if(S.smoothBy.laser==null)S.smoothBy.laser=2;
 /* ---------- storage backends ---------- */
 let B=null, mode='none';
@@ -407,7 +421,7 @@ function makeCloud(db,assets,id){
  return{
   put:(k,d)=>retry(()=>col.doc(k).set(d)),
   del:k=>retry(()=>col.doc(k).delete()),
-  watchNbs:(cb,err)=>col.where('kind','==','nb').onSnapshot(s=>cb(s.docs.map(d=>d.data()),s.metadata),err),
+  watchNbs:(cb,err)=>col.where('kind','in',['nb','fd']).onSnapshot(s=>cb(s.docs.map(d=>d.data()),s.metadata),err),
   watchInk:(nb,cb,err)=>col.where('nb','==',nb).onSnapshot(s=>cb(s.docs.map(d=>d.data()),s.metadata),err),
   queryInk:async nb=>(await (nb?col.where('nb','==',nb):col.where('kind','==','ink')).get()).docs.map(d=>d.data()),
   watchLib:(cb,err)=>col.where('kind','==','stklib').onSnapshot(s=>cb(s.docs[0]?s.docs[0].data():null),err),
@@ -424,7 +438,7 @@ function makeLocal(){
  const urls={};
  return{
   put:(k,d)=>op('docs','put',d,k),del:k=>op('docs','delete',k),
-  watchNbs:(cb)=>{op('docs','getAll').then(a=>cb(a.filter(d=>d.kind==='nb'),{fromCache:false}));return()=>{}},
+  watchNbs:(cb)=>{op('docs','getAll').then(a=>cb(a.filter(d=>d.kind==='nb'||d.kind==='fd'),{fromCache:false}));return()=>{}},
   watchInk:(nb,cb)=>{op('docs','getAll').then(a=>cb(a.filter(d=>d.nb===nb),{fromCache:false}));return()=>{}},
   queryInk:async nb=>(await op('docs','getAll')).filter(d=>nb?d.nb===nb:d.kind==='ink'),
   watchLib:cb=>{op('docs','get','stklib').then(d=>cb(d||null));return()=>{}},
@@ -438,7 +452,7 @@ function makeLocal(){
 /* ---------- Google Drive sync (standalone app) ---------- */
 // Everything is saved on the device first (IndexedDB), then uploaded to a "Study Notes"
 // folder in the user's Google Drive in the background. Other devices pick changes up from Drive.
-// Drive layout: one JSON file per notebook (nb_<id>.json), one per page's ink (ink_<pageId>.json),
+// Drive layout: one JSON file per notebook (nb_<id>.json), one per folder (fd_<id>.json), one per page's ink (ink_<pageId>.json),
 // and one file per PDF/photo (named by its id).
 const DRIVE={state:'starting',err:null,lastSync:0,pending:0,user:null};
 function makeDrive(){
@@ -478,6 +492,7 @@ function makeDrive(){
  function merge(dk,base,loc,rem){
   if(!loc)return rem;if(!rem)return loc;
   if(dk.startsWith('ink_')){return {...rem,rev:uid(),s:mergeList(base&&base.s,loc.s,rem.s),t:mergeList(base&&base.t,loc.t,rem.t),g:mergeList(base&&base.g,loc.g,rem.g)}}
+  if(dk.startsWith('fd_'))return (loc.updated||0)>=(rem.updated||0)?loc:rem;// folders: newest change wins
   if(dk==='stklib')return {...rem,items:mergeList(base&&base.items,loc.items,rem.items),updated:Math.max(loc.updated||0,rem.updated||0)};
   const newer=(loc.updated||0)>=(rem.updated||0)?loc:rem,binOf=d=>(d&&d.bin||[]).map(b=>({...b,id:b.page.id}));
   const m={...newer,pages:mergeList(base&&base.pages,loc.pages,rem.pages),bin:mergeList(binOf(base),binOf(loc),binOf(rem)).map(({id,...b})=>b),updated:Math.max(loc.updated||0,rem.updated||0)};
@@ -564,7 +579,7 @@ function makeDrive(){
 
  // ---- notify the app ----
  async function notify(changed){if(!changed.length)return;const docs=await allDocs();
-  if(changed.some(k=>k.startsWith('nb_')))for(const cb of subs.nbs)cb(docs.filter(d=>d&&d.kind==='nb'),{fromCache:false});
+  if(changed.some(k=>k.startsWith('nb_')||k.startsWith('fd_')))for(const cb of subs.nbs)cb(docs.filter(d=>d&&(d.kind==='nb'||d.kind==='fd')),{fromCache:false});
   const nbs=new Set();for(const d of docs)if(d&&d.kind==='ink'&&changed.includes('ink_'+d.page))nbs.add(d.nb);
   for(const [nb,set] of subs.ink)if(nbs.has(nb))for(const cb of set)cb(docs.filter(d=>d&&d.nb===nb));
   if(changed.includes('stklib')){const lib=docs.find(d=>d&&d.kind==='stklib')||null;for(const cb of subs.lib)cb(lib)}}
@@ -594,7 +609,7 @@ function makeDrive(){
   syncNow:()=>sync('signin'),
   put:async(k,d)=>{await tx('docs','put',clone(d),k);const dk=dkeyOf(k,d),m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);DRIVE.pending=Math.max(DRIVE.pending,1);setState();schedulePush()},
   del:async k=>{const d=await tx('docs','get',k);await tx('docs','delete',k);const dk=dkeyOf(k,d);const m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);schedulePush()},
-  watchNbs:(cb)=>{subs.nbs.add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.kind==='nb'),{fromCache:false}));return()=>subs.nbs.delete(cb)},
+  watchNbs:(cb)=>{subs.nbs.add(cb);allDocs().then(a=>cb(a.filter(d=>d&&(d.kind==='nb'||d.kind==='fd')),{fromCache:false}));return()=>subs.nbs.delete(cb)},
   watchInk:(nb,cb)=>{if(!subs.ink.has(nb))subs.ink.set(nb,new Set());subs.ink.get(nb).add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.nb===nb)));return()=>subs.ink.get(nb)?.delete(cb)},
   queryInk:async nb=>(await allDocs()).filter(d=>d&&d.kind==='ink'&&(!nb||d.nb===nb)),
   watchLib:cb=>{subs.lib.add(cb);tx('docs','get','stklib').then(d=>cb(d||null));return()=>subs.lib.delete(cb)},
@@ -639,7 +654,7 @@ async function pump(key){const w=writers[key];if(w.busy||!w.next)return;const fn
 window.addEventListener('beforeunload',e=>{if(pendingW||dirty.size){flush();e.preventDefault()}});
 
 /* ---------- notebooks ---------- */
-const sortedNbs=()=>Object.values(S.nbs).filter(n=>!n.trashed).sort((a,b)=>(b.updated||0)-(a.updated||0));
+const sortedNbs=()=>Object.values(S.nbs).filter(n=>!nbHidden(n)).sort((a,b)=>(b.updated||0)-(a.updated||0));
 function saveNb(nb){nb.updated=Date.now();const copy=JSON.parse(JSON.stringify(nb));copy.kind='nb';
  queueWrite('nb_'+nb.id,()=>B.put('nb_'+nb.id,copy));renderList()}
 const H={view:'all',sort:ls.get('sort','recent'),io:null};
@@ -647,24 +662,27 @@ const seen=ls.get('seen',{});const touched=id=>{if(!id)return;seen[id]=Date.now(
 const lastAt=n=>Math.max(n.updated||0,seen[n.id]||0);
 function ago(t){if(!t)return'';const d=Date.now()-t,m=6e4;if(d<m)return'just now';if(d<60*m)return Math.floor(d/m)+'m ago';if(d<24*60*m)return Math.floor(d/(60*m))+'h ago';
  const days=Math.floor(d/(24*60*m));if(days<2)return'yesterday';if(days<7)return days+' days ago';return new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})}
-function homeNbs(){let a=Object.values(S.nbs).filter(n=>!n.trashed);
+function homeNbs(){let a=Object.values(S.nbs).filter(n=>!nbHidden(n));
+ if(H.view!=='recent'){const fd=curFd();a=a.filter(n=>nbFolder(n)===fd)}
  if(H.view==='recent')a=a.filter(n=>Date.now()-lastAt(n)<14*864e5).sort((x,y)=>lastAt(y)-lastAt(x)).slice(0,30);
  else if(H.sort==='name')a.sort((x,y)=>(x.name||'').localeCompare(y.name||'',undefined,{numeric:true,sensitivity:'base'}));
  else if(H.sort==='created')a.sort((x,y)=>(y.created||0)-(x.created||0));else a.sort((x,y)=>lastAt(y)-lastAt(x));return a}
-function renderList(){if(S.cur)return;const a=homeNbs(),all=sortedNbs();
- $('#nAll').textContent=all.length||'';$('#hTitle').textContent=H.view==='recent'?'Recent':'All notebooks';
- for(const b of document.querySelectorAll('#side .nav[data-view],#tabs [data-view]'))b.classList.toggle('on',b.dataset.view===H.view);
- $('#empty').hidden=all.length>0;
+function renderList(){renderFdTree();if(S.cur)return;if(H.view.startsWith('fd:')&&!curFd())H.view='all';const a=homeNbs(),all=sortedNbs(),fd=curFd(),fds=H.view==='recent'?[]:fdKids(fd);
+ $('#nAll').textContent=all.length||'';$('#hTitle').textContent=H.view==='recent'?'Recent':fd?S.fds[fd].name:'All notebooks';
+ $('#upBtn').hidden=$('#fdMore').hidden=!fd;$('#hLogo').style.display=fd?'none':'';
+ for(const b of document.querySelectorAll('#side .nav[data-view],#tabs [data-view]'))b.classList.toggle('on',b.dataset.view===H.view||!!(fd&&b.closest('#tabs')&&b.dataset.view==='all'));
+ $('#empty').hidden=all.length>0||liveFds().length>0;
  const pos=ls.get('pos',null),cn=pos&&S.nbs[pos.nb];const C=$('#cont');
- if(cn&&!cn.trashed&&all.length){const n=Math.min(pos.i+1,cn.pages.length);C.hidden=false;C.dataset.id=cn.id;C.dataset.i=n;
+ if(cn&&!nbHidden(cn)&&all.length&&!fd){const n=Math.min(pos.i+1,cn.pages.length);C.hidden=false;C.dataset.id=cn.id;C.dataset.i=n;
   C.innerHTML=`<span class="cov" style="${covStyle(cn.pages[0])};width:${cn.pages[0]&&cn.pages[0].w>cn.pages[0].h?54:38}px"><img alt=""></span><div style="min-width:0"><div class="lab">Continue</div><b>${esc(cn.name||'Untitled')}</b> <small>· page ${n} of ${cn.pages.length}</small></div><span class="open">Open<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>`;
   const cc=covCache[cn.id];if(cc)C.querySelector('img').src=cc.url;else C.querySelector('.cov').style.visibility='hidden'}else C.hidden=true;
- const K=$('#cards'),sig=JSON.stringify([H.view,a.map(n=>[n.id,n.name,n.pages.length,ago(lastAt(n)),JSON.stringify(n.pages[0]||0)])]);if(sig===H.sig&&K.childElementCount)return;H.sig=sig;H.io&&H.io.disconnect();
- K.innerHTML=a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><div class="stage"><button class="cov" style="${covStyle(p0)}" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button></div>
+ const K=$('#cards'),sig=JSON.stringify([H.view,fds.map(f=>[f.id,f.name,fdCount(f.id)]),a.map(n=>[n.id,n.name,n.pages.length,ago(lastAt(n)),JSON.stringify(n.pages[0]||0)])]);if(sig===H.sig&&K.childElementCount)return;H.sig=sig;H.io&&H.io.disconnect();
+ K.innerHTML=fds.map(f=>`<div class="card fd" data-fd="${esc(f.id)}"><div class="stage"><button class="fcov" aria-label="Open folder ${esc(f.name)}"><span>${fdCount(f.id)||''}</span></button></div>
+  <div class="cmeta"><div><b>${esc(f.name)}</b><small>${esc(fdSummary(f.id))}</small></div><button class="more" aria-label="Folder options">${svg('more')}</button></div></div>`).join('')+a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><div class="stage"><button class="cov" style="${covStyle(p0)}" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button></div>
   <div class="cmeta"><div><b>${esc(n.name||'Untitled')}</b><small>${n.pages.length} p · ${ago(lastAt(n))}</small></div><button class="more" aria-label="Notebook options">${svg('more')}</button></div></div>`}).join('')+
-  (H.view==='recent'&&!a.length&&all.length?'<p class="hnote">Nothing opened in the last two weeks.</p>':'');
+  (H.view==='recent'&&!a.length&&all.length?'<p class="hnote">Nothing opened in the last two weeks.</p>':'')+(fd&&!a.length&&!fds.length?'<p class="hnote" style="grid-column:1/-1">This folder is empty. Use New to add a notebook or a folder here, or drag notebooks onto it.</p>':'');
  H.io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){H.io.unobserve(e.target);const id=e.target.closest('.card').dataset.id;if(S.nbs[id])drawCover(S.nbs[id],e.target)}},{root:$('#home .hbody'),rootMargin:'300px 0px'});
- for(const c of K.querySelectorAll('.cov'))H.io.observe(c)}
+ for(const c of K.querySelectorAll('.card[data-id] .cov'))H.io.observe(c)}
 // first-page previews: drawn once per change and kept on this device
 // each preview keeps its page's shape: wide pages are full width, tall ones full height
 function covStyle(p){if(!p||!p.w||!p.h)return'';const ar=p.w/p.h,A4=1000/1414;return `aspect-ratio:${+p.w}/${+p.h};width:${ar>=A4?100:+(ar/A4*100).toFixed(2)}%`}
@@ -685,14 +703,89 @@ function drawCover(nb,box){const p=nb.pages[0];const c=box.querySelector('canvas
   const url=cv.toDataURL('image/jpeg',.82);covCache[nb.id]={sig,url,pid:p.id};covSave();
   if(box.isConnected){const img=new Image();img.src=url;img.alt='';const old=box.querySelector('canvas,img');old?old.replaceWith(img):box.prepend(img)}
   const ci=$('#cont').dataset.id===nb.id&&$('#cont .cov');if(ci){ci.style.visibility='';ci.querySelector('img').src=url}}catch(e){console.warn('cover',e)}});return covQ}
-$('#cards').addEventListener('click',e=>{const card=e.target.closest('.card');if(!card)return;const id=card.dataset.id;
+$('#cards').addEventListener('click',e=>{const card=e.target.closest('.card');if(!card||Date.now()-hdEnd<250)return;const id=card.dataset.id,fid=card.dataset.fd;
+ if(fid){if(e.target.closest('.more'))return fdMenu(e.target.closest('.more'),fid);if(e.target.closest('.fcov'))setView('fd:'+fid);return}
  if(e.target.closest('.more'))return nbMenu(e.target.closest('.more'),id);if(e.target.closest('.cov'))openNb(id)});
-$('#cards').addEventListener('contextmenu',e=>{const card=e.target.closest('.card');if(!card)return;e.preventDefault();nbMenu(card.querySelector('.more'),card.dataset.id)});
+$('#cards').addEventListener('contextmenu',e=>{const card=e.target.closest('.card');if(!card)return;e.preventDefault();if(hd&&hd.drag&&hd.far||Date.now()-hdEnd<700&&hdFar)return;
+ if(card.dataset.fd)fdMenu(card.querySelector('.more'),card.dataset.fd);else nbMenu(card.querySelector('.more'),card.dataset.id)});
 $('#cont').onclick=()=>{const C=$('#cont'),id=C.dataset.id,n=+C.dataset.i;openNb(id);requestAnimationFrame(()=>requestAnimationFrame(()=>goPage(n)))};
 function setView(v){H.view=v;renderList();$('#home .hbody').scrollTop=0}
+/* ---------- folders ---------- */
+// Folders are kept by the app: each folder is one small synced file (fd_<id>), each notebook remembers its folder.
+// A folder in the Trash takes everything inside it along (hidden until the folder is restored).
+const fdOk=id=>!!(id&&S.fds[id]);
+function fdChain(id){const out=[],seen=new Set();while(id&&S.fds[id]&&!seen.has(id)){seen.add(id);out.push(S.fds[id]);id=S.fds[id].parent}return out}
+const fdGone=id=>fdChain(id).some(f=>f.trashed);
+const fdParent=f=>fdOk(f.parent)&&f.parent!==f.id?f.parent:null;
+const nbFolder=n=>fdOk(n.folder)?n.folder:null;
+const nbHidden=n=>!!n.trashed||fdGone(n.folder);
+const liveFds=()=>Object.values(S.fds).filter(f=>!fdGone(f.id));
+const byName=(x,y)=>(x.name||'').localeCompare(y.name||'',undefined,{numeric:true,sensitivity:'base'});
+const fdKids=id=>liveFds().filter(f=>fdParent(f)===(id||null)).sort(byName);
+const fdCount=id=>Object.values(S.nbs).filter(n=>!nbHidden(n)&&nbFolder(n)===id).length;
+function fdDesc(id){const out=new Set([id]),all=Object.values(S.fds);let grew=true;while(grew){grew=false;for(const f of all)if(!out.has(f.id)&&out.has(f.parent)){out.add(f.id);grew=true}}return out}
+const fdCountAll=id=>{const d=fdDesc(id);return Object.values(S.nbs).filter(n=>!n.trashed&&d.has(n.folder)).length};
+function fdSummary(id){const n=fdCount(id),k=fdKids(id).length,a=[];if(n)a.push(n+' notebook'+(n==1?'':'s'));if(k)a.push(k+' folder'+(k==1?'':'s'));return a.join(' · ')||'Empty'}
+const curFd=()=>{const id=H.view.startsWith('fd:')?H.view.slice(3):null;return id&&fdOk(id)&&!fdGone(id)?id:null};
+function saveFd(f){f.updated=Date.now();const c=JSON.parse(JSON.stringify(f));c.kind='fd';queueWrite('fd_'+f.id,()=>B.put('fd_'+f.id,c));H.sig=null;renderList()}
+async function newFd(parent){const name=await ask({title:parent?'New folder in “'+S.fds[parent].name+'”':'New folder',text:'Give it a name, like a subject or a term.',input:'',ok:'Create'});if(name==null)return null;
+ const f={id:uid(),name:name.trim()||'Untitled folder',parent:parent||null,created:Date.now()};S.fds[f.id]=f;saveFd(f);return f}
+async function renameFd(id){const f=S.fds[id];if(!f)return;const v=await ask({title:'Rename folder',input:f.name,ok:'Save'});if(v==null)return;f.name=v.trim()||'Untitled folder';saveFd(f)}
+function trashFd(id){const f=S.fds[id];if(!f)return;const inView=curFd()&&fdDesc(id).has(curFd()),up=fdParent(f);f.trashed=Date.now();saveFd(f);if(inView)setView(up?'fd:'+up:'all');renderTrashBtn();
+ const c=fdCountAll(id);toast('Folder “'+f.name+'”'+(c?' and its '+c+' notebook'+(c==1?'':'s'):'')+' moved to Trash.',['Undo',()=>restoreFd(id)])}
+function restoreFd(id){const f=S.fds[id];if(!f)return;delete f.trashed;if(f.parent&&(!fdOk(f.parent)||fdGone(f.parent)))f.parent=null;saveFd(f);renderTrash();setView('fd:'+id)}
+async function purgeFd(id){if(!S.fds[id])return;const ids=fdDesc(id);
+ for(const n of Object.values(S.nbs))if(n.folder&&ids.has(n.folder))await purgeNb(n.id);
+ for(const fid of ids){delete S.fds[fid];queueWrite('fd_'+fid,()=>B.del('fd_'+fid))}H.sig=null;renderList();renderTrashBtn()}
+function moveNbTo(id,fd,quiet){const n=S.nbs[id];if(!n)return;const was=nbFolder(n);if(was===(fd||null))return;if(fd)n.folder=fd;else delete n.folder;saveNb(n);
+ if(!quiet)toast('“'+(n.name||'Untitled')+'” moved to '+(fd?'“'+S.fds[fd].name+'”':'the top level')+'.',['Undo',()=>moveNbTo(id,was,true)])}
+function moveFdTo(id,to,quiet){const f=S.fds[id];if(!f)return;if(to&&fdDesc(id).has(to))return toast('A folder can’t go inside itself.');const was=fdParent(f);if(was===(to||null))return;f.parent=to||null;saveFd(f);
+ if(!quiet)toast('Folder “'+f.name+'” moved to '+(to?'“'+S.fds[to].name+'”':'the top level')+'.',['Undo',()=>moveFdTo(id,was,true)])}
+function pickFolder(anchor,title,cur,exclude,cb){const items=[[title,null],[(cur===null?'✓ ':'')+'No folder (top level)',()=>cb(null)]];
+ const walk=(pid,d)=>{for(const f of fdKids(pid)){if(exclude&&exclude.has(f.id))continue;items.push([' '.repeat(d)+(cur===f.id?'✓ ':'')+f.name,()=>cb(f.id)]);walk(f.id,d+1)}};walk(null,0);
+ items.push(null,['New folder…',async()=>{const f=await newFd(null);if(f)cb(f.id)}]);menu(anchor,items)}
+function fdMenu(btn,id){const f=S.fds[id];if(!f)return;menu(btn,[['Open',()=>setView('fd:'+id)],['Rename',()=>renameFd(id)],['New folder inside',()=>newFd(id)],['Move to folder…',()=>pickFolder(btn,'Move “'+f.name+'” to',fdParent(f),fdDesc(id),to=>moveFdTo(id,to))],null,['Move to Trash',()=>trashFd(id),'danger']])}
+const FDI='<svg viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10v10H3z"/></svg>';
+function renderFdTree(){const T=$('#fdTree');if(!T)return;const cur=curFd(),open=new Set(fdChain(cur).map(f=>f.id));let h='';
+ const walk=(pid,d)=>{for(const f of fdKids(pid)){const kids=fdKids(f.id).length,o=open.has(f.id);
+  h+=`<button class="nav fdrow${cur===f.id?' on':''}" data-fd="${esc(f.id)}" style="padding-left:${6+d*14}px"><i class="car">${kids?(o?'▾':'▸'):''}</i>${FDI}<span class="nm">${esc(f.name)}</span><span class="n">${fdCount(f.id)||''}</span></button>`;if(o)walk(f.id,d+1)}};
+ walk(null,0);T.innerHTML=h||'<div class="nav dim">No folders yet</div>'}
+$('#fdTree').onclick=e=>{const b=e.target.closest('[data-fd]');if(b&&Date.now()-hdEnd>250)setView('fd:'+b.dataset.fd)};
+$('#fdTree').oncontextmenu=e=>{const b=e.target.closest('[data-fd]');if(!b)return;e.preventDefault();fdMenu(b,b.dataset.fd)};
+$('#newFdS').onclick=()=>newFd(null);
+$('#upBtn').onclick=()=>{const f=S.fds[curFd()],up=f&&fdParent(f);setView(up?'fd:'+up:'all')};
+$('#fdMore').onclick=e=>{const id=curFd();if(id)fdMenu(e.currentTarget,id)};
+
+// drag notebooks and folders onto a folder (sidebar, folder tiles, "All notebooks", or the Back button)
+// mouse: press and move; touch/pen: press and hold, then move
+let hd=null,hdEnd=0,hdFar=false;const HB=$('#home .hbody');
+$('#cards').addEventListener('pointerdown',e=>{if(e.button>0||e.target.closest('.more'))return;const card=e.target.closest('.card');if(!card||!e.target.closest('.cov,.fcov'))return;
+ hd={id:e.pointerId,card,nb:card.dataset.id||null,fd:card.dataset.fd||null,x:e.clientX,y:e.clientY,type:e.pointerType,drag:false,moved:false,far:false};if(e.pointerType==='mouse')e.preventDefault();
+ if(e.pointerType!=='mouse')hd.t=setTimeout(()=>{if(hd&&!hd.moved)startHDrag(hd.x,hd.y)},380)});
+addEventListener('pointermove',e=>{if(!hd||e.pointerId!==hd.id)return;
+ if(!hd.drag){if(Math.hypot(e.clientX-hd.x,e.clientY-hd.y)>6){hd.moved=true;clearTimeout(hd.t);if(hd.type==='mouse')startHDrag(e.clientX,e.clientY);else hd=null}return}
+ if(Math.hypot(e.clientX-hd.x,e.clientY-hd.y)>8)hd.far=true;moveHDrag(e.clientX,e.clientY)});
+addEventListener('pointerup',e=>{if(!hd||e.pointerId!==hd.id)return;clearTimeout(hd.t);const d=hd;hd=null;if(d.drag)endHDrag(d)});
+addEventListener('pointercancel',e=>{if(!hd||e.pointerId!==hd.id)return;clearTimeout(hd.t);const d=hd;hd=null;if(d.drag){cleanHDrag(d);hdEnd=Date.now()}});
+HB.addEventListener('touchmove',e=>{if(hd&&hd.drag)e.preventDefault()},{passive:false});
+$('#cards').addEventListener('dragstart',e=>e.preventDefault());
+function startHDrag(x,y){const d=hd;d.drag=true;d.card.classList.add('dragging');closeMenu();
+ const gh=document.createElement('div');gh.className='hghost';const src=d.card.querySelector('.cov,.fcov'),c=src.cloneNode(true);c.style.width='100%';
+ const sc=src.querySelector('canvas'),cc=c.querySelector('canvas');if(sc&&cc){cc.width=sc.width;cc.height=sc.height;try{cc.getContext('2d').drawImage(sc,0,0)}catch{}}
+ gh.appendChild(c);document.body.appendChild(gh);d.ghost=gh;
+ const auto=()=>{if(!d.drag)return;const r=HB.getBoundingClientRect();if(d.cy<r.top+60&&d.cy>r.top-10)HB.scrollTop-=12;else if(d.cy>r.bottom-60)HB.scrollTop+=12;d.raf=requestAnimationFrame(auto)};d.raf=requestAnimationFrame(auto);moveHDrag(x,y)}
+function hdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el||!el.closest)return null;
+ const t=el.closest('#cards .card[data-fd],#fdTree [data-fd],#side .nav[data-view=all],#tabs [data-view=all],#upBtn:not([hidden])');if(!t)return null;
+ let to;if(t.dataset.fd)to=t.dataset.fd;else if(t.id==='upBtn'){const f=S.fds[curFd()];to=f&&fdParent(f)||null}else to=null;return{el:t,to}}
+function moveHDrag(x,y){const d=hd;if(!d)return;d.cx=x;d.cy=y;d.ghost.style.left=x+'px';d.ghost.style.top=y+'px';
+ const t=hdTarget(x,y),ok=t&&!(d.fd&&(t.to===d.fd||t.to&&fdDesc(d.fd).has(t.to)));document.querySelectorAll('.drop').forEach(n=>n!==(t&&t.el)&&n.classList.remove('drop'));
+ if(ok)t.el.classList.add('drop');d.target=ok?t:null}
+function cleanHDrag(d){d.drag=false;cancelAnimationFrame(d.raf);d.ghost&&d.ghost.remove();d.card.classList.remove('dragging');document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'))}
+function endHDrag(d){cleanHDrag(d);hdEnd=Date.now();hdFar=d.far;const t=d.target;if(!t)return;if(d.nb)moveNbTo(d.nb,t.to);else if(d.fd)moveFdTo(d.fd,t.to)}
+
 for(const b of document.querySelectorAll('#side .nav[data-view],#tabs [data-view]'))b.onclick=()=>setView(b.dataset.view);
 $('#sortBtn').onclick=e=>{const b=e.currentTarget,o=(k,l)=>[(H.sort===k&&H.view==='all'?'✓ ':'')+l,()=>{H.sort=k;ls.set('sort',k);setView('all')}];menu(b,[['Sort notebooks by',null],o('recent','Last edited'),o('name','Name'),o('created','Date created')])};
-$('#newNb').onclick=e=>menu(e.currentTarget,[['New notebook',()=>newNb()],['Import PDF…',()=>pickInto('pdf',null)],['Import photos…',()=>pickInto('img',null)]]);
+$('#newNb').onclick=e=>menu(e.currentTarget,[['New notebook',()=>newNb()],['New folder',()=>newFd(curFd())],['Import PDF…',()=>pickInto('pdf',null)],['Import photos…',()=>pickInto('img',null)]]);
 $('#findBtnP').onclick=()=>openSearch();
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.tab==='trash')$('#trashBtn').click();else openSettings()});
 // settings
@@ -715,12 +808,12 @@ $('#panel').addEventListener('click',async e=>{if($('#panel').dataset.kind!=='se
  if(k==='in')B.signIn();else if(k==='now'){B.syncNow();toast('Syncing…')}else if(k==='folder')window.open('https://drive.google.com/drive/search?q=%22Study%20Notes%22','_blank');
  else if(k==='out'){if(await ask({title:'Sign out of Google Drive?',text:'Your notes stay on this device and in Drive. Changes made here will not sync until you sign in again.',ok:'Sign out'}))B.signOut()}
  else if(k==='backup'){closePanel();$('#backupBtn').click()}else if(k==='restore'){closePanel();$('#restoreBtn').click()}});
-function nbMenu(btn,id){menu(btn,[['Rename',()=>renameNb(id)],['Export as PDF',()=>exportPdf(S.nbs[id])],null,['Move to Trash',()=>trashNb(id),'danger']])}
+function nbMenu(btn,id){menu(btn,[['Rename',()=>renameNb(id)],['Move to folder…',()=>pickFolder(btn,'Move “'+(S.nbs[id].name||'Untitled')+'” to',nbFolder(S.nbs[id]),null,fd=>moveNbTo(id,fd))],['Export as PDF',()=>exportPdf(S.nbs[id])],null,['Move to Trash',()=>trashNb(id),'danger']])}
 async function newNb(name){name=name??await ask({title:'New notebook',text:'Give it a name, like the class it is for.',input:'',ok:'Create'});if(name==null)return null;
- const nb={id:uid(),name:name.trim()||'Untitled',created:Date.now(),pages:[blankPage('lined')]};S.nbs[nb.id]=nb;saveNb(nb);openNb(nb.id);return nb}
+ const nb={id:uid(),name:name.trim()||'Untitled',created:Date.now(),pages:[blankPage('lined')]};const fd=!S.cur&&curFd();if(fd)nb.folder=fd;S.nbs[nb.id]=nb;saveNb(nb);openNb(nb.id);return nb}
 async function renameNb(id){const nb=S.nbs[id];const v=await ask({title:'Rename notebook',input:nb.name,ok:'Save'});if(v==null)return;nb.name=v.trim()||'Untitled';saveNb(nb);if(S.cur===id)$('#title').value=nb.name}
 function trashNb(id){const nb=S.nbs[id];if(!nb)return;nb.trashed=Date.now();saveNb(nb);if(S.cur===id)openNb(null);renderList();toast('“'+(nb.name||'Untitled')+'” moved to Trash.',['Undo',()=>restoreNb(id)])}
-function restoreNb(id){const nb=S.nbs[id];if(!nb)return;delete nb.trashed;saveNb(nb);openNb(id);renderTrash()}
+function restoreNb(id){const nb=S.nbs[id];if(!nb)return;delete nb.trashed;if(nb.folder&&(!fdOk(nb.folder)||fdGone(nb.folder)))delete nb.folder;saveNb(nb);openNb(id);renderTrash()}
 function usedAssets(skipNb,skipPid){const u=new Set();for(const n of Object.values(S.nbs)){if(n.id===skipNb)continue;for(const p of [...n.pages,...(n.bin||[]).map(b=>b.page)])if(p.asset&&p.id!==skipPid)u.add(p.asset)}return u}
 async function purgeNb(id){const nb=S.nbs[id];if(!nb)return;delete S.nbs[id];if(S.cur===id)openNb(null);renderList();
  try{await B.del('nb_'+id);for(const d of await B.queryInk(id))await B.del('ink_'+d.page+'_'+d.k);
@@ -755,18 +848,21 @@ function onInk(docs){const g={};for(const d of docs){if(d&&d.kind==='ink')(g[d.p
 
 /* ---------- open notebook / pages view ---------- */
 let pageSig='';
-function openNb(id){if(inkUnsub){inkUnsub();inkUnsub=null}flush();S.cur=id&&S.nbs[id]&&!S.nbs[id].trashed?id:null;S.hist=[];S.fut=[];S.sel=null;histBtns();if(S.cur){ls.set('last',S.cur);touched(S.cur)}closeGrid();
+function openNb(id){if(inkUnsub){inkUnsub();inkUnsub=null}flush();S.cur=id&&S.nbs[id]&&!nbHidden(S.nbs[id])?id:null;S.hist=[];S.fut=[];S.sel=null;histBtns();if(S.cur){ls.set('last',S.cur);touched(S.cur)}closeGrid();
  document.body.classList.toggle('in-nb',!!S.cur);$('#bar').hidden=!S.cur;if(!S.cur){$('#pages').innerHTML='';pageSig='';renderList();return}
  const nb=S.nbs[id];$('#title').value=nb.name;for(const p of nb.pages){pageNb[p.id]=id;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}
  renderPages(true);$('#scroller').scrollTop=0;
  inkUnsub=B.watchInk(id,onInk,e=>{console.error(e);syncErr='Lost connection to sync';status()})}
-function onNbs(list,meta){const seen=new Set();
- for(const d of list){if(!d||!d.id)continue;seen.add(d.id);const w=writers['nb_'+d.id];if(w&&(w.busy||w.next))continue;
+function onNbs(list,meta){const seen=new Set(),seenF=new Set();
+ for(const d of list){if(!d||!d.id)continue;
+  if(d.kind==='fd'){seenF.add(d.id);const w=writers['fd_'+d.id];if(w&&(w.busy||w.next))continue;const l=S.fds[d.id];if(l&&(l.updated||0)>(d.updated||0))continue;const c={...d};delete c.kind;S.fds[d.id]=c;continue}
+  seen.add(d.id);const w=writers['nb_'+d.id];if(w&&(w.busy||w.next))continue;
   const local=S.nbs[d.id];if(local&&(local.updated||0)>(d.updated||0))continue;const c=JSON.parse(JSON.stringify(d));delete c.kind;c.pages=c.pages||[];S.nbs[d.id]=c}
+ if(meta&&!meta.fromCache)for(const id in S.fds){const w=writers['fd_'+id];if(!seenF.has(id)&&!(w&&(w.busy||w.next))&&Date.now()-(S.fds[id].updated||0)>8000)delete S.fds[id]}
  if(meta&&!meta.fromCache)for(const id in S.nbs){const w=writers['nb_'+id];if(!seen.has(id)&&!(w&&(w.busy||w.next))&&Date.now()-(S.nbs[id].updated||0)>8000)delete S.nbs[id]}
  if(meta&&!meta.fromCache){firstData=true;clearTimeout(loadT);if(syncErr==='Can’t reach sync yet')syncErr=null}status();
  renderList();
- if(S.cur&&(!S.nbs[S.cur]||S.nbs[S.cur].trashed))openNb(null);
+ if(S.cur&&(!S.nbs[S.cur]||nbHidden(S.nbs[S.cur])))openNb(null);
  else if(S.cur){const nb=S.nbs[S.cur];for(const p of nb.pages){pageNb[p.id]=S.cur;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}if(document.activeElement!==$('#title'))$('#title').value=nb.name;renderPages()}
  renderTrashBtn();if($('#panel').dataset.kind==='trash')renderTrash()}
 const baseW=()=>Math.min($('#scroller').clientWidth-32,880);
@@ -1200,7 +1296,7 @@ async function saveFile(name,blob){if(downloads){try{await downloads.save({filen
 
 /* ---------- backup / restore ---------- */
 const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});
-$('#backupBtn').onclick=async()=>{if(!B)return;flush();busy(true,'Making backup…');try{const nbs=Object.values(S.nbs),data={app:'study-notes',v:1,made:new Date().toISOString(),notebooks:nbs,ink:{},files:{}};
+$('#backupBtn').onclick=async()=>{if(!B)return;flush();busy(true,'Making backup…');try{const nbs=Object.values(S.nbs),data={app:'study-notes',v:1,made:new Date().toISOString(),notebooks:nbs,folders:Object.values(S.fds),ink:{},files:{}};
  for(const nb of nbs){Object.assign(data.ink,await inkFor(nb,true));for(const p of [...nb.pages,...(nb.bin||[]).map(b=>b.page)])if(p.asset&&!data.files[p.asset])data.files[p.asset]=await b64(await B.blob(p.asset))}
  const d=new Date(),stamp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  await saveFile('study-notes-backup-'+stamp+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}))}catch(e){console.error(e);toast('Backup failed: '+(e.message||e.code))}busy(false)};
@@ -1208,6 +1304,7 @@ $('#restoreBtn').onclick=()=>$('#restoreIn').click();
 $('#restoreIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let data;try{data=JSON.parse(await f.text());if(data.app!=='study-notes')throw 0}catch{return toast('That file is not a Prodichis backup.')}
  if(!await ask({title:'Restore '+data.notebooks.length+' notebook'+(data.notebooks.length==1?'':'s')+'?',text:'They are added next to your current notebooks. A notebook that already exists here is replaced by the copy in the backup.',ok:'Restore'}))return;
  busy(true,'Restoring…');try{const map={};for(const [id,url] of Object.entries(data.files||{})){const blob=await (await fetch(url)).blob();map[id]=await B.upload(blob,blob.type)}
+  for(const f of data.folders||[]){const c={...f};delete c.kind;S.fds[f.id]=c;saveFd(c)}
   for(const nb of data.notebooks){for(const p of [...nb.pages,...(nb.bin||[]).map(b=>b.page)]){if(p.asset)p.asset=map[p.asset]||p.asset;pageNb[p.id]=nb.id;S.ink[p.id]=data.ink[p.id]||{s:[],t:[]};lastRev[p.id]=null;queueWrite('ink_'+p.id,inkWriter(p.id,nb.id))}
    const c={...nb};delete c.kind;S.nbs[nb.id]=c;saveNb(c)}
   openNb(data.notebooks[0]?.id||S.cur);toast('Restored.')}catch(err){console.error(err);toast('Restore failed: '+(err.message||err.code))}busy(false)};
@@ -1301,20 +1398,21 @@ function closePanel(){P.classList.remove('show');P.dataset.kind=''}
 P.addEventListener('click',e=>{if(e.target===P||e.target.closest('[data-close]'))closePanel()});
 const fmtDate=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
 const pageKind=p=>p.type==='pdf'?'PDF page '+(+p.n):p.type==='img'?'Photo':((PAPERS.find(x=>x[0]===p.paper)||PAPERS[3])[1]+' page');
-function trashItems(){const nbs=Object.values(S.nbs);return{nbs:nbs.filter(n=>n.trashed).sort((a,b)=>b.trashed-a.trashed),pages:nbs.filter(n=>!n.trashed).flatMap(n=>(n.bin||[]).map(b=>({nb:n,...b}))).sort((a,b)=>b.at-a.at)}}
-function renderTrashBtn(){const t=trashItems(),n=t.nbs.length+t.pages.length;$('#trashBtn span').textContent=n?'Trash ('+n+')':'Trash'}
+function trashItems(){const nbs=Object.values(S.nbs);return{fds:Object.values(S.fds).filter(f=>f.trashed&&!fdGone(f.parent)).sort((a,b)=>b.trashed-a.trashed),nbs:nbs.filter(n=>n.trashed&&!fdGone(n.folder)).sort((a,b)=>b.trashed-a.trashed),pages:nbs.filter(n=>!nbHidden(n)).flatMap(n=>(n.bin||[]).map(b=>({nb:n,...b}))).sort((a,b)=>b.at-a.at)}}
+function renderTrashBtn(){const t=trashItems(),n=t.fds.length+t.nbs.length+t.pages.length;$('#trashBtn span').textContent=n?'Trash ('+n+')':'Trash'}
 function renderTrash(){renderTrashBtn();if(P.dataset.kind!=='trash')return;const t=trashItems(),body=P.querySelector('.pbody'),foot=P.querySelector('.pfootbar');
- body.innerHTML=(t.nbs.map(n=>`<div class="trow"><div><b>${esc(n.name||'Untitled')}</b><small>Notebook · ${n.pages.length} page${n.pages.length==1?'':'s'} · deleted ${fmtDate(n.trashed)}</small></div><button data-r="nb" data-nb="${esc(n.id)}">Restore</button><button class="x" data-x="nb" data-nb="${esc(n.id)}">Delete forever</button></div>`).join('')+
+ body.innerHTML=(t.fds.map(f=>{const c=fdCountAll(f.id);return `<div class="trow"><div><b>${esc(f.name)}</b><small>Folder · ${c} notebook${c==1?'':'s'} inside · deleted ${fmtDate(f.trashed)}</small></div><button data-r="fd" data-fd="${esc(f.id)}">Restore</button><button class="x" data-x="fd" data-fd="${esc(f.id)}">Delete forever</button></div>`}).join('')+t.nbs.map(n=>`<div class="trow"><div><b>${esc(n.name||'Untitled')}</b><small>Notebook · ${n.pages.length} page${n.pages.length==1?'':'s'} · deleted ${fmtDate(n.trashed)}</small></div><button data-r="nb" data-nb="${esc(n.id)}">Restore</button><button class="x" data-x="nb" data-nb="${esc(n.id)}">Delete forever</button></div>`).join('')+
   t.pages.map(b=>`<div class="trow"><div><b>${esc(pageKind(b.page))}</b><small>From ${esc(b.nb.name||'Untitled')} · deleted ${fmtDate(b.at)}</small></div><button data-r="pg" data-nb="${esc(b.nb.id)}" data-pg="${esc(b.page.id)}">Restore</button><button class="x" data-x="pg" data-nb="${esc(b.nb.id)}" data-pg="${esc(b.page.id)}">Delete forever</button></div>`).join(''))||'<p class="pnote">Trash is empty. Notebooks and pages you delete wait here until you restore them or delete them forever.</p>';
- foot.hidden=!(t.nbs.length+t.pages.length);foot.innerHTML='<span>Items stay here until you remove them.</span><button data-empty>Empty Trash</button>'}
+ foot.hidden=!(t.fds.length+t.nbs.length+t.pages.length);foot.innerHTML='<span>Items stay here until you remove them.</span><button data-empty>Empty Trash</button>'}
 $('#trashBtn').onclick=()=>{openPanel('trash','<h3>Trash</h3>');renderTrash()};
 P.addEventListener('click',async e=>{const b=e.target.closest('[data-r],[data-x],[data-empty]');if(!b||P.dataset.kind!=='trash')return;
  if(b.dataset.r==='nb'){restoreNb(b.dataset.nb);closePanel();return}
+ if(b.dataset.r==='fd'){restoreFd(b.dataset.fd);closePanel();return}
  if(b.dataset.r==='pg'){const nbId=b.dataset.nb;await restorePage(nbId,b.dataset.pg);if(S.cur!==nbId)toast('Page restored to “'+(S.nbs[nbId].name||'Untitled')+'”.');return}
- if(b.dataset.x){if(!await ask({title:'Delete forever?',text:'This removes it from all your devices and cannot be undone.',ok:'Delete forever',danger:true}))return;busy(true,'Deleting…');
-  if(b.dataset.x==='nb')await purgeNb(b.dataset.nb);else await purgePage(b.dataset.nb,b.dataset.pg);busy(false);renderTrash();return}
+ if(b.dataset.x){if(!await ask({title:'Delete forever?',text:b.dataset.x==='fd'?'This removes the folder and every notebook and folder inside it from all your devices. It cannot be undone.':'This removes it from all your devices and cannot be undone.',ok:'Delete forever',danger:true}))return;busy(true,'Deleting…');
+  if(b.dataset.x==='fd')await purgeFd(b.dataset.fd);else if(b.dataset.x==='nb')await purgeNb(b.dataset.nb);else await purgePage(b.dataset.nb,b.dataset.pg);busy(false);renderTrash();return}
  if(b.dataset.empty!=null){const t=trashItems();if(!await ask({title:'Empty Trash?',text:'Everything in the Trash is removed from all your devices. This cannot be undone.',ok:'Empty Trash',danger:true}))return;busy(true,'Deleting…');
-  for(const p of t.pages)await purgePage(p.nb.id,p.page.id);for(const n of t.nbs)await purgeNb(n.id);busy(false);renderTrash()}});
+  for(const p of t.pages)await purgePage(p.nb.id,p.page.id);for(const n of t.nbs)await purgeNb(n.id);for(const f of t.fds)await purgeFd(f.id);busy(false);renderTrash()}});
 
 /* search: typed text, notebook names and PDF text (no handwriting) */
 const norm1=c=>c.toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[̀-ͯ]/g,'');
