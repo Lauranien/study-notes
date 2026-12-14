@@ -1164,7 +1164,7 @@ function clearTrail(){for(const L of laser.pool)wipeLayer(L);laser.cur=null}
 function trailTo(x,y){const a=laser.last,L=laser.cur;if(!a||!L)return;if(!L.pts.length)L.pts.push(a[0],a[1]);L.pts.push(x,y)}
 function strokeRegion(x,R,w,col,P,keep){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();if(!keep)x.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();let open=false;const m=w/2+1;
  for(let i=2;i<P.length;i+=2){const ax=P[i-2],ay=P[i-1],bx=P[i],by=P[i+1];if(Math.max(ax,bx)+m<R[0]||Math.min(ax,bx)-m>R[2]||Math.max(ay,by)+m<R[1]||Math.min(ay,by)-m>R[3]){open=false;continue}if(!open){x.moveTo(ax,ay);open=true}x.lineTo(bx,by)}x.stroke();x.restore()}
-function lzEase(u,min){const L=laser.lz;L.ex+=(L.x-L.ex)*L.A;L.ey+=(L.y-L.ey)*L.A;const x=L.ex,y=L.ey,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])*u<min)return;if(S.laser==='trail')trailTo(x,y);laser.last=[x,y]}
+function lzEase(u,min){const L=laser.lz;L.ex+=(L.x-L.ex)*L.A;L.ey+=(L.y-L.ey)*L.A;const x=L.ex,y=L.ey,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])*u<min)return;if(S.laser==='trail')trailTo(x,y);laser.last=[x,y];LIVE?.lz(laser.pid,x,y)}
 function beginTrail(){if(laser.cur&&!laser.cur.busy)wipeLayer(laser.cur);let L=laser.pool.find(l=>!l.busy);if(!L)L=laser.pool.length<6?newLayer():laser.pool.reduce((a,b)=>a.t0<b.t0?a:b);wipeLayer(L);L.busy=true;L.t0=performance.now();L.pid=laser.pid;laser.cur=L}
 function fadeTrail(){const L=laser.cur;if(!L)return;flushLayer(L);laser.cur=null;L.w.classList.add('fade');clearTimeout(L.t);L.t=setTimeout(()=>{wipeLayer(L);drawLaser()},850)}
 function startLaser(e){pages.setPointerCapture?.(e.pointerId);laser.down=true;laser.pid=lzAnchor(e);const v=lzView(laser.pid),u=v?v.u:1;if(!v)laser.pid=null;
@@ -1172,7 +1172,7 @@ function startLaser(e){pages.setPointerCapture?.(e.pointerId);laser.down=true;la
  // fingers get one step lighter smoothing than chosen, so the dot doesn't lag behind a fast finger
  const si=S.smoothBy.laser,SM=SMOOTH[e.pointerType==='touch'?Math.max(0,si-1):si];laser.lz={x:p[0],y:p[1],ex:p[0],ey:p[1],R:SM[1]/u,A:SM[2]};if(S.laser==='trail')trailTo(p[0]+.01/u,p[1]);drawLaser();
  gesture={laser:1,ids:[e.pointerId],move(ev){if(ev.pointerType==='mouse'&&ev.buttons===0){gesture=null;ptrs.delete(ev.pointerId);return this.end(ev)}const evs=ev.getCoalescedEvents?ev.getCoalescedEvents():[ev],v=lzView(laser.pid),u=v?v.u:1;
-   for(const q of (evs.length?evs:[ev])){const L=laser.lz,[rx,ry]=toPg(v,q.clientX,q.clientY),_lv=LIVE?.lz(laser.pid,rx,ry),dd=Math.hypot(rx-L.x,ry-L.y);if(dd>L.R){const f=(dd-L.R)/dd;L.x+=(rx-L.x)*f;L.y+=(ry-L.y)*f}lzEase(u,1.5)}drawLaser()},
+   for(const q of (evs.length?evs:[ev])){const L=laser.lz,[rx,ry]=toPg(v,q.clientX,q.clientY),dd=Math.hypot(rx-L.x,ry-L.y);if(dd>L.R){const f=(dd-L.R)/dd;L.x+=(rx-L.x)*f;L.y+=(ry-L.y)*f}lzEase(u,1.5)}drawLaser()},
   end(ev){LIVE?.lz(laser.pid,null,null,'e');laser.down=false;laser.hover=ev&&ev.pointerType!=='touch'?[ev.clientX,ev.clientY]:null;if(S.laser==='trail')fadeTrail();drawLaser()}}}
 pages.addEventListener('pointermove',e=>{if(S.tool!=='laser'||laser.down||e.pointerType==='touch')return;laser.hover=e.target.closest('.sheet')?[e.clientX,e.clientY]:null;drawLaser()});
 pages.addEventListener('pointerleave',()=>{if(laser.hover){laser.hover=null;drawLaser()}});
@@ -1725,7 +1725,7 @@ var LIVE=(()=>{
   else if(t==='taken'){if(role==='host'){role='';stopHost();toast('Another device went live, so this one stopped.')}}
   else if(t==='viewers'){R.viewers=o.n|0;paintPill()}
   else if(t==='join'){if(role==='host')sendPage(R.pid,true)}
-  else if(t==='vlz'){if(role==='host'||role==='viewer')T.add(o,'#2d7dff')}
+  else if(t==='vlz'){if(role==='host'||role==='viewer')T.add(o)}
   else if(role==='viewer')V.msg(t,o)}
 
  /* ---- streaming side ---- */
@@ -1761,7 +1761,8 @@ var LIVE=(()=>{
  // laser, in page units (1/1000 of the page width), batched every 30 ms
  function lz(pid,x,y,phase){if(role!=='host')return;if(phase==='s'){lzFlush();R.lzPid=pid;R.lzS=1}if(x!=null)R.lzBuf.push(+x.toFixed(1),+y.toFixed(1));
   if(phase==='e'){R.lzE=1;lzFlush();return}if(!R.lzT)R.lzT=setTimeout(lzFlush,30)}
- function lzFlush(){clearTimeout(R.lzT);R.lzT=0;if(!R.lzBuf.length&&!R.lzE)return;send('lz',{pid:R.lzPid,p:R.lzBuf,s:R.lzS||0,e:R.lzE||0,c:S.col.laser||'#ff2d2d',id:dev});R.lzBuf=[];R.lzS=0;R.lzE=0}
+ const lzLook=()=>({c:S.col.laser||'#ff2d2d',z:SIZES.laser[S.sz.laser],m:S.laser==='trail'?'trail':'dot'});
+ function lzFlush(){clearTimeout(R.lzT);R.lzT=0;if(!R.lzBuf.length&&!R.lzE)return;send('lz',{pid:R.lzPid,p:R.lzBuf,s:R.lzS||0,e:R.lzE||0,...lzLook(),id:dev});R.lzBuf=[];R.lzS=0;R.lzE=0}
 
  /* ---- pill on the streaming device ---- */
  let pill=null;
@@ -1776,22 +1777,32 @@ var LIVE=(()=>{
  function hideOffer(){offer&&offer.remove();offer=null}
 
  /* ---- laser trails drawn on top (the viewer's own, and remote ones) ---- */
- const T=(()=>{let cv=null,x=null,raf=0;const trails=new Map();let mapFn=null;
-  function start(){if(cv)return;cv=document.createElement('canvas');cv.id='liveLz';document.body.appendChild(cv);x=cv.getContext('2d');fit();addEventListener('resize',fit)}
-  function fit(){if(!cv)return;const k=Math.min(devicePixelRatio||1,2);cv.width=Math.round(innerWidth*k);cv.height=Math.round(innerHeight*k);cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';x.setTransform(k,0,0,k,0,0)}
-  function clear(){trails.clear();if(cv){cv.remove();cv=null;removeEventListener('resize',fit)}}
-  function add(o,col){start();const now=performance.now();let tr=trails.get(o.id);if(o.s||!tr||tr.pid!==o.pid){tr={pid:o.pid,pts:[],col:o.c||col,end:0};trails.set(o.id,tr)}for(let i=0;i+1<(o.p||[]).length;i+=2)tr.pts.push(o.p[i],o.p[i+1],now);if(o.e)tr.end=now;if(!o.e)tr.end=0;go()}
+ const T=(()=>{let cv=null,x=null,raf=0,sc=null,sx=null;const trails=new Map();let mapFn=null;
+  function start(){if(cv)return;cv=document.createElement('canvas');cv.id='liveLz';document.body.appendChild(cv);x=cv.getContext('2d');sc=document.createElement('canvas');sx=sc.getContext('2d');fit();addEventListener('resize',fit)}
+  function fit(){if(!cv)return;const k=lzK();for(const [c,g] of [[cv,x],[sc,sx]]){c.width=Math.round(innerWidth*k);c.height=Math.round(innerHeight*k);g.setTransform(k,0,0,k,0,0);g.lineCap=g.lineJoin='round'}cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px'}
+  function clear(){trails.clear();if(cv){cv.remove();cv=null;sc.width=0;removeEventListener('resize',fit)}}
+  // incoming points are played back evenly over the time they took to arrive, so the dot glides
+  function add(o){start();const now=performance.now();let tr=trails.get(o.id);
+   if(o.s||!tr||tr.pid!==o.pid){tr={pid:o.pid,pts:[],q:[],qEnd:now,end:0,ended:0};trails.set(o.id,tr)}
+   tr.col=o.c||'#ff2d2d';tr.z=o.z||SIZES.laser[1];tr.mode=o.m||'trail';
+   const n=(o.p||[]).length/2,base=Math.max(now,tr.qEnd),step=n?32/n:0;for(let i=0;i<n;i++)tr.q.push(o.p[i*2],o.p[i*2+1],base+(i+1)*step);if(n)tr.qEnd=base+32;
+   if(o.e)tr.end=Math.max(now,tr.qEnd);else{tr.end=0;tr.ended=0}go()}
   function go(){if(!raf)raf=requestAnimationFrame(frame)}
   const FADE=700;
   function frame(){raf=0;if(!cv)return;x.clearRect(0,0,innerWidth,innerHeight);const now=performance.now();let more=false;
-   for(const [id,tr] of trails){const v=(mapFn||hostMap)(tr.pid);if(tr.end&&now-tr.end>FADE){trails.delete(id);continue}more=true;if(!v)continue;
-    const P=tr.pts;while(P.length>6&&now-P[2]>FADE)P.splice(0,3);const n=P.length/3;if(!n)continue;
-    x.lineCap=x.lineJoin='round';const fade=tr.end?1-(now-tr.end)/FADE:1;
-    // the tail fades with age: draw it in a few bands, each as one smooth path
-    const S2=v(P[0],P[1]);let band=-1,pts=[S2];const out=()=>{if(pts.length>1&&band>0){const a=band/6*fade;for(const [w,c,al] of [[10,tr.col,.4],[2.6,'#fff',1]]){x.globalAlpha=a*al;x.strokeStyle=c;x.lineWidth=w;x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(const q of pts)x.lineTo(q[0],q[1]);x.stroke()}}};
-    for(let i=1;i<n;i++){const b=Math.ceil(Math.max(0,1-(now-P[i*3+2])/FADE)*6),q=v(P[i*3],P[i*3+1]);if(b!==band){out();pts=[pts[pts.length-1]];band=b}pts.push(q)}out();
-    if(!tr.end){const [hx,hy]=v(P[n*3-3],P[n*3-2]);x.globalAlpha=1;const g=x.createRadialGradient(hx,hy,0,hx,hy,16);g.addColorStop(0,tr.col);g.addColorStop(.3,tr.col);g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.beginPath();x.arc(hx,hy,16,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(hx,hy,3.5,0,7);x.fill()}}
-   x.globalAlpha=1;if(more)go()}
+   for(const [id,tr] of trails){while(tr.q.length&&tr.q[2]<=now){tr.pts.push(tr.q[0],tr.q[1]);tr.q.splice(0,3)}
+    const done=tr.end&&now>=tr.end;if(done&&!tr.ended)tr.ended=now;const fade=tr.ended?Math.max(0,1-(now-tr.ended)/FADE):1;
+    if(tr.ended&&(fade<=0||tr.mode==='dot')){trails.delete(id);continue}more=true;
+    const v=(mapFn||hostMap)(tr.pid);if(!v||!tr.pts.length)continue;
+    const P=[];for(let i=0;i<tr.pts.length;i+=2){const q=v(tr.pts[i],tr.pts[i+1]);P.push(q[0],q[1])}
+    const z=tr.z,[r0,r1]=glowR(z),R=[0,0,innerWidth,innerHeight];
+    if(tr.mode!=='dot'&&P.length>=4){ // same neon look as the app's own laser trail
+     sx.clearRect(0,0,innerWidth,innerHeight);for(const [t,a] of GLOW){sx.globalAlpha=a;strokeRegion(sx,R,2*(r0+(r1-r0)*t),tr.col,P,true)}sx.globalAlpha=1;strokeRegion(sx,R,2*z,'#fff',P,true);
+     x.globalAlpha=fade;x.setTransform(1,0,0,1,0,0);x.drawImage(sc,0,0);x.setTransform(lzK(),0,0,lzK(),0,0);x.globalAlpha=1}
+    if(!tr.ended){const hx=P[P.length-2],hy=P[P.length-1],hr=r1*1.15,gr=x.createRadialGradient(hx,hy,0,hx,hy,hr),rgb=hexRgb(tr.col);
+     for(let i=0;i<=10;i++){const t=i/10,r=t*hr,u=Math.max(0,(r-2.6*z)/(hr-2.6*z));gr.addColorStop(t,`rgba(${rgb},${r<2.6*z?1:Math.pow(1-u,2.2)})`)}
+     x.fillStyle=gr;x.beginPath();x.arc(hx,hy,hr,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(hx,hy,2.6*z,0,7);x.fill()}}
+   if(more)go()}
   // on the streaming device a page point maps through the real page on screen
   function hostMap(pid){const v=lzView(pid);return v?(px,py)=>toScr(v,px,py):null}
   return{start,clear,add,go,setMap:f=>{mapFn=f}}})();
@@ -1825,7 +1836,7 @@ var LIVE=(()=>{
    for(const s of o.add)V.live.delete(s.id);drawLiveV();drawInkV();return}
   if(t==='ls'){let L=V.live.get(o.id);if(!L||o.from===0){L={...o.st,id:o.id,p:[]};V.live.set(o.id,L)}if(o.from===0)L.p=o.p.slice();else if(o.from===L.p.length)L.p.push(...o.p);else return;drawLiveV();return}
   if(t==='lx'){V.live.delete(o.id);drawLiveV();return}
-  if(t==='lz'){T.add(o,o.c||'#ff2d2d')}};
+  if(t==='lz'){T.add(o)}};
  const unitsH=()=>V.p?1000*V.p.h/V.p.w:1414;
  function layoutV(){if(!V.el||!V.p)return;const fw=Math.min(V.sc.clientWidth-24,1100),W=Math.round(fw*V.zoom),H=Math.round(W*unitsH()/1000);
   V.pg.style.width=W+'px';V.pg.style.height=H+'px';clearTimeout(layoutV.t);layoutV.t=setTimeout(resV,V.k?150:0);T.go()}
@@ -1842,12 +1853,12 @@ var LIVE=(()=>{
  function drawLiveV(){if(V.liveRaf)return;V.liveRaf=requestAnimationFrame(()=>{V.liveRaf=0;if(!V.lv.width)return;const x=V.lv.getContext('2d');x.clearRect(0,0,V.lv.width,V.lv.height);for(const L of V.live.values())strokePath(x,L,V.k)})}
  function zoomTo(z,cx,cy){if(!V.p)return;z=clamp(z,.5,5);const r=V.pg.getBoundingClientRect(),sr=V.sc.getBoundingClientRect();cx=cx??sr.left+sr.width/2;cy=cy??sr.top+sr.height/2;
   const fx=(cx-r.left)/r.width,fy=(cy-r.top)/r.height;V.zoom=z;layoutV();const r2=V.pg.getBoundingClientRect();V.sc.scrollLeft+=r2.left+fx*r2.width-cx;V.sc.scrollTop+=r2.top+fy*r2.height-cy}
- function viewerInput(){const pg=V.pg,sc=V.sc;let me=null,pinch=null;
+ function viewerInput(){const pg=V.pg,sc=V.sc;let me=null,me2=null,pinch=null;
   const pt=e=>{const r=pg.getBoundingClientRect(),u=r.width/1000;return[+((e.clientX-r.left)/u).toFixed(1),+((e.clientY-r.top)/u).toFixed(1)]};
-  let buf=[],bt=0,st=0;const flushV=end=>{clearTimeout(bt);bt=0;if(!buf.length&&!end)return;const o={pid:V.pid,p:buf,s:st,e:end?1:0,id:dev};send('vlz',o);T.add(o,'#2d7dff');buf=[];st=0};
+  let buf=[],bt=0,st=0;const flushV=end=>{clearTimeout(bt);bt=0;if(!buf.length&&!end)return;const o={pid:V.pid,p:buf,s:st,e:end?1:0,...lzLook(),id:dev};send('vlz',o);T.add(o);buf=[];st=0};
   pg.addEventListener('pointerdown',e=>{if(!V.p||me)return;const laserOk=e.pointerType==='pen'||(e.pointerType==='mouse'&&e.button===0)||(e.pointerType==='touch'&&V.point);if(!laserOk)return;
-   e.preventDefault();me=e.pointerId;pg.setPointerCapture?.(e.pointerId);st=1;buf.push(...pt(e));flushV()});
-  pg.addEventListener('pointermove',e=>{if(e.pointerId!==me)return;for(const q of (e.getCoalescedEvents?e.getCoalescedEvents():[e]))buf.push(...pt(q));if(!bt)bt=setTimeout(()=>flushV(),30)});
+   e.preventDefault();me=e.pointerId;pg.setPointerCapture?.(e.pointerId);st=1;const q0=pt(e);me2=q0.slice();buf.push(...q0);flushV()});
+  pg.addEventListener('pointermove',e=>{if(e.pointerId!==me)return;for(const q of (e.getCoalescedEvents?e.getCoalescedEvents():[e])){const [qx,qy]=pt(q);me2[0]+=(qx-me2[0])*.55;me2[1]+=(qy-me2[1])*.55;buf.push(+me2[0].toFixed(1),+me2[1].toFixed(1))}if(!bt)bt=setTimeout(()=>flushV(),30)});
   const up=e=>{if(e.pointerId!==me)return;me=null;flushV(true)};pg.addEventListener('pointerup',up);pg.addEventListener('pointercancel',up);
   // two fingers: zoom around the fingers; one finger scrolls normally
   const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
