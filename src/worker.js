@@ -1,3 +1,5 @@
+import { DurableObject } from 'cloudflare:workers';
+
 // Study Notes sign-in helper.
 // Serves the app's files and handles Google sign-in so the app can stay signed in to
 // Google Drive on its own. It stores nothing: the long-lived Google "refresh token" is
@@ -16,6 +18,7 @@ export default {
         case '/auth/callback': return await callback(req, url, env);
         case '/auth/token': return await token(req, env);
         case '/auth/logout': return logout(req, env);
+        case '/live/ws': return await liveConnect(req, url, env); // LIVE STREAM DEMO
       }
     } catch (e) {
       return json({ error: 'helper_error', message: String(e && e.message || e) }, 500);
@@ -110,3 +113,87 @@ async function unseal(env, s) {
 }
 function b64u(bytes) { let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(s); return Uint8Array.from(bin, c => c.charCodeAt(0)); }
+
+/* ===== LIVE STREAM DEMO (remove this block, the /live/ws line above and the durable_objects
+   part of wrangler.jsonc to take it out) =====
+   One "room" per Google account. Every signed-in device of that account keeps a quiet WebSocket
+   open; the streaming device sends its page, strokes and laser, and the room passes them straight
+   on to the devices that chose to watch. Nothing is written to storage: it only lives in memory. */
+async function liveConnect(req, url, env) {
+  if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'upgrade' }, 426);
+  const origin = req.headers.get('Origin');
+  if (origin && origin !== url.origin) return json({ error: 'origin' }, 403);
+  const tok = url.searchParams.get('t') || '';
+  let room;
+  if (env.LIVE_DEV_NOAUTH === '1') room = 'dev:' + tok; // local testing only
+  else {
+    // The room is the Google account: ask Google who this token belongs to.
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)', { headers: { Authorization: 'Bearer ' + tok } });
+    if (!r.ok) return json({ error: 'signed_out' }, 401);
+    const id = (await r.json()).user?.permissionId;
+    if (!id) return json({ error: 'signed_out' }, 401);
+    room = 'u:' + id;
+  }
+  return env.LIVE.get(env.LIVE.idFromName(room)).fetch(req);
+}
+
+export class LiveRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // keep-alive pings are answered without waking the room up
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  async fetch(req) {
+    const dev = (new URL(req.url).searchParams.get('d') || '?').slice(0, 40);
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ dev, role: '' });
+    const h = this.host();
+    if (h) this.send(server, 'live|' + JSON.stringify(this.att(h).info || {}));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  att(ws) { try { return ws.deserializeAttachment() || {}; } catch { return {}; } }
+  set(ws, a) { try { ws.serializeAttachment(a); } catch {} }
+  socks(skip) { return this.ctx.getWebSockets().filter(w => w !== skip); }
+  host(skip) { return this.socks(skip).find(w => this.att(w).role === 'host'); }
+  viewers(skip) { return this.socks(skip).filter(w => this.att(w).role === 'viewer'); }
+  send(ws, m) { try { ws.send(m); } catch {} }
+  count(skip) { const h = this.host(skip); if (h) this.send(h, 'viewers|' + JSON.stringify({ n: this.viewers(skip).length })); }
+  endStream(skip) {
+    for (const w of this.socks(skip)) { const a = this.att(w); if (a.role === 'viewer') this.set(w, { ...a, role: '' }); this.send(w, 'end|{}'); }
+  }
+  webSocketMessage(ws, msg) {
+    if (typeof msg !== 'string') return;
+    const i = msg.indexOf('|'), t = i < 0 ? msg : msg.slice(0, i), a = this.att(ws);
+    if (t === 'start') {
+      const old = this.host(ws);
+      if (old) { this.set(old, { ...this.att(old), role: '' }); this.send(old, 'taken|{}'); }
+      let info = {}; try { info = JSON.parse(msg.slice(i + 1)); } catch {}
+      this.set(ws, { ...a, role: 'host', info: { title: String(info.title || '').slice(0, 120), dev: a.dev } });
+      for (const w of this.socks(ws)) this.send(w, 'live|' + JSON.stringify({ title: info.title, dev: a.dev }));
+      this.count();
+    } else if (t === 'stop') {
+      if (a.role === 'host') { this.set(ws, { ...a, role: '' }); this.endStream(ws); }
+    } else if (t === 'join') {
+      const h = this.host(ws);
+      if (!h) { this.send(ws, 'end|{}'); return; }
+      this.set(ws, { ...a, role: 'viewer' });
+      this.send(h, 'join|' + JSON.stringify({ dev: a.dev }));
+      this.count();
+    } else if (t === 'leave') {
+      if (a.role === 'viewer') { this.set(ws, { ...a, role: '' }); this.count(); }
+    } else if (a.role === 'host') {
+      for (const w of this.viewers(ws)) this.send(w, msg);           // page, strokes, laser...
+    } else if (a.role === 'viewer' && t === 'vlz') {
+      const h = this.host(ws); if (h) this.send(h, msg);              // a viewer's laser goes back
+      for (const w of this.viewers(ws)) this.send(w, msg);
+    }
+  }
+  webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch {} }
+  webSocketError(ws) { this.gone(ws); }
+  gone(ws) {
+    const a = this.att(ws);
+    if (a.role === 'host') { this.set(ws, { ...a, role: '' }); this.endStream(ws); }
+    else if (a.role === 'viewer') { this.set(ws, { ...a, role: '' }); this.count(ws); }
+  }
+}
