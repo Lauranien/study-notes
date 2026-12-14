@@ -1063,7 +1063,7 @@ function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?(
 function erase(d,[x,y]){const R=SIZES.eraser[S.sz.eraser]/2,ink=S.ink[d.pid];const prev=d.last||[x,y];d.last=[x,y];
  const keep=ink.s.filter(st=>{const b=boxOf(st),m=R+st.w*1.2;if(Math.max(x,prev[0])<b[0]-m||Math.min(x,prev[0])>b[2]+m||Math.max(y,prev[1])<b[1]-m||Math.min(y,prev[1])>b[3]+m)return true;
   const p=st.p;for(let i=0;i<p.length;i+=3){const ax=p[i],ay=p[i+1],bx=i+3<p.length?p[i+3]:ax,by=i+3<p.length?p[i+4]:ay;if(segD(x,y,ax,ay,bx,by)<m||segD(ax,ay,prev[0],prev[1],x,y)<m)return false}return true});
- if(keep.length!==ink.s.length){const ks=new Set(keep);let b=null;for(const st of ink.s)if(!ks.has(st))b=joinBox(b,strokeBox(st));ink.s=keep;d.changed=true;drawInkRect(d.pid,b)}}
+ if(keep.length!==ink.s.length){const ks=new Set(keep);let b=null;for(const st of ink.s)if(!ks.has(st))b=joinBox(b,strokeBox(st));ink.s=keep;d.changed=true;drawInkRect(d.pid,b);LIVE?.ink(d.pid)}}
 
 /* lasso selection */
 function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-2;i<P.length;j=i,i+=2){const xi=P[i],yi=P[i+1],xj=P[j],yj=P[j+1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
