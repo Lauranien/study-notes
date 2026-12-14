@@ -3,7 +3,10 @@
   "name": "study-notes",
   "main": "src/worker.js",
   "compatibility_date": "2025-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/auth/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/auth/*", "/live/*"] },
   "vars": { "GOOGLE_CLIENT_ID": "579665538576-30i1gr2e876gsa2f6va3ga1oruj7f0qa.apps.googleusercontent.com" },
-  "keep_vars": true
+  "keep_vars": true,
+  // LIVE STREAM DEMO: one in-memory room per Google account (nothing stored)
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveRoom" }] },
+  "migrations": [{ "tag": "live-v1", "new_sqlite_classes": ["LiveRoom"] }]
 }
