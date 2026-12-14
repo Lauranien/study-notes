@@ -123,7 +123,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #modal .row{display:flex;justify-content:flex-end;gap:8px}
 #modal .row button{min-height:44px;padding:0 16px;font-weight:600}
 #modal .ok{background:var(--acc);color:var(--accInk)}#modal .ok.danger{background:var(--danger)}
-#laser,.lzw,.lzw canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:30}
+#laser,.lzw,.lzw canvas{position:fixed;left:0;top:0;pointer-events:none;z-index:30}
 .lzw{will-change:opacity}.lzw.fade{opacity:0;transition:opacity .7s ease-out}
 .tool-laser .sheet{cursor:none}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18191d;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:120;max-width:min(560px,92vw);display:none}
@@ -1098,36 +1098,58 @@ function startTextDrag(e){const tb=e.target.closest('.tbox'),sh=tb.closest('.she
  gesture={ids:[e.pointerId],move(ev){const [x,y]=localPt(ev,r);t.x=clamp(tx0+x-x0,-t.w+30,970);t.y=clamp(ty0+y-y0,0,1000*r.height/r.width-20);const u=r.width/1000;tb.style.left=t.x*u+'px';tb.style.top=t.y*u+'px'},
   end(){if(t.x!==tx0||t.y!==ty0)commit(pid,before)}}}
 
-/* ---------- laser pointer (never saved) ---------- */
+/* ---------- laser pointer (never saved) ----------
+   Laser points live in PAGE space: units of 1/1000 of the anchor sheet's width, measured from that
+   sheet's top-left (they may run past its edges). So the dot and trail stay on the right spot under
+   scroll and zoom, and can be sent elsewhere as-is (live stream). They become screen points only to draw. */
 const LZ=$('#laser'),lx=LZ.getContext('2d');
-const laser={last:null,down:false,hover:null,raf:0,cur:null,pool:[],dirty:null};
+const laser={last:null,down:false,hover:null,raf:0,cur:null,pool:[],pid:null};
 const lzK=()=>Math.min(devicePixelRatio||1,2);
-function fitCv(c,x){const k=lzK();c.width=innerWidth*k;c.height=innerHeight*k;x.setTransform(k,0,0,k,0,0);x.lineCap=x.lineJoin='round'}
+/* size every laser canvas to exactly the visible screen; CSS 100vh on iPhone/iPad is taller than the
+   visible area while Safari's bars show, which stretched the drawing away from the finger */
+function fitCv(c,x){const k=lzK(),w=innerWidth,h=innerHeight;c.width=Math.round(w*k);c.height=Math.round(h*k);c.style.width=w+'px';c.style.height=h+'px';x.setTransform(c.width/w,0,0,c.height/h,0,0);x.lineCap=x.lineJoin='round'}
 function newLayer(){const w=document.createElement('div');w.className='lzw';const g=document.createElement('canvas'),c=document.createElement('canvas');w.append(g,c);LZ.before(w);
- const L={w,g,c,gx:g.getContext('2d'),cx:c.getContext('2d'),busy:false,t:0,pts:[]};for(const [cv,x] of [[g,L.gx],[c,L.cx]])fitCv(cv,x);laser.pool.push(L);return L}
-function wipeLayer(L){clearTimeout(L.t);L.pts=[];L.w.classList.remove('fade');for(const x of [L.gx,L.cx])x.clearRect(0,0,innerWidth,innerHeight);L.busy=false}
-function sizeLaser(){fitCv(LZ,lx);for(const L of laser.pool){wipeLayer(L);for(const [cv,x] of [[L.g,L.gx],[L.c,L.cx]])fitCv(cv,x)}laser.cur=null;drawLaser()}
-addEventListener('resize',sizeLaser);
+ const L={w,g,c,gx:g.getContext('2d'),cx:c.getContext('2d'),busy:false,t:0,pts:[],pid:null,key:'',from:0};for(const [cv,x] of [[g,L.gx],[c,L.cx]])fitCv(cv,x);laser.pool.push(L);return L}
+function wipeLayer(L){clearTimeout(L.t);L.pts=[];L.key='';L.from=0;L.w.classList.remove('fade');for(const x of [L.gx,L.cx])x.clearRect(0,0,innerWidth,innerHeight);L.busy=false}
+function sizeLaser(){if(LZ.width===Math.round(innerWidth*lzK())&&LZ.height===Math.round(innerHeight*lzK())&&LZ.style.width===innerWidth+'px'&&LZ.style.height===innerHeight+'px')return;fitCv(LZ,lx);for(const L of laser.pool){for(const [cv,x] of [[L.g,L.gx],[L.c,L.cx]])fitCv(cv,x);L.key=''}drawLaser()}
+addEventListener('resize',sizeLaser);window.visualViewport?.addEventListener('resize',sizeLaser);addEventListener('orientationchange',()=>{sizeLaser();setTimeout(sizeLaser,300)});
+/* page <-> screen */
+function lzSheet(pid){return pid==null?null:pages.querySelector(`.page[data-id="${CSS.escape(pid)}"] .sheet`)}
+function lzView(pid){const sh=lzSheet(pid);if(!sh)return null;const r=sh.getBoundingClientRect();return r.width?{u:r.width/1000,x:r.left,y:r.top}:null}
+function lzAnchor(e){let sh=e.target.closest&&e.target.closest('.sheet');if(!sh){let best=1/0;for(const s of pages.querySelectorAll('.sheet')){const r=s.getBoundingClientRect(),d=e.clientY<r.top?r.top-e.clientY:e.clientY>r.bottom?e.clientY-r.bottom:0;if(d<best){best=d;sh=s}}}return sh?.closest('.page')?.dataset.id??null}
+const toPg=(v,x,y)=>v?[(x-v.x)/v.u,(y-v.y)/v.u]:[x,y];
+const toScr=(v,x,y)=>v?[v.x+x*v.u,v.y+y*v.u]:[x,y];
 function drawLaser(){if(!laser.raf)laser.raf=requestAnimationFrame(laserFrame)}
 const GLOW=(()=>{const N=24,out=[];let prev=0;for(let i=0;i<N;i++){const t=1-i/(N-1),C=Math.min(.999,Math.pow(1-t,2.2)),a=prev>=C?0:1-(1-C)/(1-prev);prev=Math.max(prev,C);if(a>0)out.push([t,a])}return out})();
 const glowR=z=>[1.2*z,15*z];
-function flushGlow(){const d=laser.dirty,L=laser.cur;laser.dirty=null;if(!d||!L)return;const k=lzK(),z=SIZES.laser[S.sz.laser],col=S.col.laser||'#ff2d2d';const R=[Math.floor((d[0]-2)*k)/k,Math.floor((d[1]-2)*k)/k,Math.ceil((d[2]+2)*k)/k,Math.ceil((d[3]+2)*k)/k];
+/* draw a trail layer: only the new part, or all of it when the page moved under it */
+function flushLayer(L){if(!L.busy||L.pts.length<2)return;const v=lzView(L.pid);if(L.pid!=null&&!v)return;const key=v?v.u+','+v.x+','+v.y:'s';if(key===L.key&&L.from>=L.pts.length)return;
+ const P=[];for(let i=0;i<L.pts.length;i+=2){const s=toScr(v,L.pts[i],L.pts[i+1]);P.push(s[0],s[1])}
+ const k=lzK(),z=SIZES.laser[S.sz.laser],col=S.col.laser||'#ff2d2d',h=15*z+4;let R;
+ if(key!==L.key)R=[0,0,innerWidth,innerHeight];else{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let i=Math.max(0,L.from-2);i<P.length;i+=2){a=Math.min(a,P[i]);c=Math.max(c,P[i]);b=Math.min(b,P[i+1]);d=Math.max(d,P[i+1])}R=[Math.floor((a-h)*k)/k,Math.floor((b-h)*k)/k,Math.ceil((c+h)*k)/k,Math.ceil((d+h)*k)/k]}
+ L.key=key;L.from=L.pts.length;
  const [r0,r1]=glowR(z),g=L.gx;g.save();g.beginPath();g.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.clip();g.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.restore();
- for(const [t,a] of GLOW){g.globalAlpha=a;strokeRegion(g,R,2*(r0+(r1-r0)*t),col,L.pts,true)}g.globalAlpha=1;
- strokeRegion(L.cx,R,2*z,'#fff',L.pts)}
-function laserFrame(){laser.raf=0;flushGlow();lx.clearRect(0,0,innerWidth,innerHeight);const head=laser.down?laser.last:laser.hover;if(!head||S.tool!=='laser')return;const col=S.col.laser||'#ff2d2d',z=SIZES.laser[S.sz.laser];
+ for(const [t,a] of GLOW){g.globalAlpha=a;strokeRegion(g,R,2*(r0+(r1-r0)*t),col,P,true)}g.globalAlpha=1;
+ strokeRegion(L.cx,R,2*z,'#fff',P)}
+function laserFrame(){laser.raf=0;if(laser.down&&laser.lz){const v=lzView(laser.pid);lzEase(v?v.u:1,.3)} // when the finger stops, let the dot settle onto it
+ let live=false;for(const L of laser.pool)if(L.busy){flushLayer(L);live=true}
+ lx.clearRect(0,0,innerWidth,innerHeight);if(live||laser.down)drawLaser(); // keep following the page while anything is showing
+ const head=laser.down&&laser.last?toScr(lzView(laser.pid),laser.last[0],laser.last[1]):laser.hover;if(!head||S.tool!=='laser')return;const col=S.col.laser||'#ff2d2d',z=SIZES.laser[S.sz.laser];
  const [r0,r1]=glowR(z),hr=r1*1.15,gr=lx.createRadialGradient(head[0],head[1],0,head[0],head[1],hr),rgb=hexRgb(col);for(let i=0;i<=10;i++){const t=i/10,r=t*hr,u=Math.max(0,(r-2.6*z)/(hr-2.6*z));gr.addColorStop(t,`rgba(${rgb},${r<2.6*z?1:Math.pow(1-u,2.2)})`)}lx.fillStyle=gr;lx.beginPath();lx.arc(head[0],head[1],hr,0,7);lx.fill();lx.fillStyle='#fff';lx.beginPath();lx.arc(head[0],head[1],2.6*z,0,7);lx.fill()}
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(',');
 function clearTrail(){for(const L of laser.pool)wipeLayer(L);laser.cur=null}
-function trailTo(x,y){const a=laser.last,L=laser.cur;if(!a||!L)return;if(!L.pts.length)L.pts.push(a[0],a[1]);L.pts.push(x,y);
- const h=15*SIZES.laser[S.sz.laser]+2,d=laser.dirty,b=[Math.min(a[0],x)-h,Math.min(a[1],y)-h,Math.max(a[0],x)+h,Math.max(a[1],y)+h];laser.dirty=d?[Math.min(d[0],b[0]),Math.min(d[1],b[1]),Math.max(d[2],b[2]),Math.max(d[3],b[3])]:b}
+function trailTo(x,y){const a=laser.last,L=laser.cur;if(!a||!L)return;if(!L.pts.length)L.pts.push(a[0],a[1]);L.pts.push(x,y)}
 function strokeRegion(x,R,w,col,P,keep){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();if(!keep)x.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();let open=false;const m=w/2+1;
  for(let i=2;i<P.length;i+=2){const ax=P[i-2],ay=P[i-1],bx=P[i],by=P[i+1];if(Math.max(ax,bx)+m<R[0]||Math.min(ax,bx)-m>R[2]||Math.max(ay,by)+m<R[1]||Math.min(ay,by)-m>R[3]){open=false;continue}if(!open){x.moveTo(ax,ay);open=true}x.lineTo(bx,by)}x.stroke();x.restore()}
-function beginTrail(){if(laser.cur&&!laser.cur.busy)wipeLayer(laser.cur);let L=laser.pool.find(l=>!l.busy);if(!L)L=laser.pool.length<6?newLayer():laser.pool.reduce((a,b)=>a.t0<b.t0?a:b);wipeLayer(L);L.busy=true;L.t0=performance.now();laser.cur=L;laser.dirty=null}
-function fadeTrail(){const L=laser.cur;if(!L)return;flushGlow();laser.cur=null;L.w.classList.add('fade');clearTimeout(L.t);L.t=setTimeout(()=>wipeLayer(L),850)}
-function startLaser(e){pages.setPointerCapture?.(e.pointerId);laser.down=true;if(S.laser==='trail')beginTrail();laser.last=[e.clientX,e.clientY];const SM=SMOOTH[S.smoothBy.laser];laser.lz={x:e.clientX,y:e.clientY,ex:e.clientX,ey:e.clientY,R:SM[1],A:SM[2]};if(S.laser==='trail')trailTo(e.clientX+.01,e.clientY);drawLaser();
- gesture={laser:1,ids:[e.pointerId],move(ev){if(ev.pointerType==='mouse'&&ev.buttons===0){gesture=null;ptrs.delete(ev.pointerId);return this.end(ev)}const evs=ev.getCoalescedEvents?ev.getCoalescedEvents():[ev];
-   for(const q of (evs.length?evs:[ev])){const L=laser.lz,rx=q.clientX,ry=q.clientY,dd=Math.hypot(rx-L.x,ry-L.y);if(dd>L.R){const f=(dd-L.R)/dd;L.x+=(rx-L.x)*f;L.y+=(ry-L.y)*f}L.ex+=(L.x-L.ex)*L.A;L.ey+=(L.y-L.ey)*L.A;const x=L.ex,y=L.ey,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])<1.5)continue;if(S.laser==='trail')trailTo(x,y);laser.last=[x,y]}drawLaser()},
+function lzEase(u,min){const L=laser.lz;L.ex+=(L.x-L.ex)*L.A;L.ey+=(L.y-L.ey)*L.A;const x=L.ex,y=L.ey,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])*u<min)return;if(S.laser==='trail')trailTo(x,y);laser.last=[x,y]}
+function beginTrail(){if(laser.cur&&!laser.cur.busy)wipeLayer(laser.cur);let L=laser.pool.find(l=>!l.busy);if(!L)L=laser.pool.length<6?newLayer():laser.pool.reduce((a,b)=>a.t0<b.t0?a:b);wipeLayer(L);L.busy=true;L.t0=performance.now();L.pid=laser.pid;laser.cur=L}
+function fadeTrail(){const L=laser.cur;if(!L)return;flushLayer(L);laser.cur=null;L.w.classList.add('fade');clearTimeout(L.t);L.t=setTimeout(()=>{wipeLayer(L);drawLaser()},850)}
+function startLaser(e){pages.setPointerCapture?.(e.pointerId);laser.down=true;laser.pid=lzAnchor(e);const v=lzView(laser.pid),u=v?v.u:1;if(!v)laser.pid=null;
+ const p=toPg(v,e.clientX,e.clientY);laser.last=p;if(S.laser==='trail')beginTrail();
+ // fingers get one step lighter smoothing than chosen, so the dot doesn't lag behind a fast finger
+ const si=S.smoothBy.laser,SM=SMOOTH[e.pointerType==='touch'?Math.max(0,si-1):si];laser.lz={x:p[0],y:p[1],ex:p[0],ey:p[1],R:SM[1]/u,A:SM[2]};if(S.laser==='trail')trailTo(p[0]+.01/u,p[1]);drawLaser();
+ gesture={laser:1,ids:[e.pointerId],move(ev){if(ev.pointerType==='mouse'&&ev.buttons===0){gesture=null;ptrs.delete(ev.pointerId);return this.end(ev)}const evs=ev.getCoalescedEvents?ev.getCoalescedEvents():[ev],v=lzView(laser.pid),u=v?v.u:1;
+   for(const q of (evs.length?evs:[ev])){const L=laser.lz,[rx,ry]=toPg(v,q.clientX,q.clientY),dd=Math.hypot(rx-L.x,ry-L.y);if(dd>L.R){const f=(dd-L.R)/dd;L.x+=(rx-L.x)*f;L.y+=(ry-L.y)*f}lzEase(u,1.5)}drawLaser()},
   end(ev){laser.down=false;laser.hover=ev&&ev.pointerType!=='touch'?[ev.clientX,ev.clientY]:null;if(S.laser==='trail')fadeTrail();drawLaser()}}}
 pages.addEventListener('pointermove',e=>{if(S.tool!=='laser'||laser.down||e.pointerType==='touch')return;laser.hover=e.target.closest('.sheet')?[e.clientX,e.clientY]:null;drawLaser()});
 pages.addEventListener('pointerleave',()=>{if(laser.hover){laser.hover=null;drawLaser()}});
