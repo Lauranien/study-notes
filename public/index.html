@@ -1133,10 +1133,10 @@ const glowR=z=>[1.2*z,15*z];
 /* draw a trail layer: only the new part, or all of it when the page moved under it */
 function flushLayer(L){if(!L.busy||!L.pts.length)return;const v=lzView(L.pid);if(L.pid!=null&&!v)return;const key=v?v.u+','+v.x+','+v.y:'s';if(key===L.key&&L.from>=L.pts.length)return;
  const P=[];for(let i=0;i<L.pts.length;i+=2){const s=toScr(v,L.pts[i],L.pts[i+1]);P.push(s[0],s[1])}
- const k=lzK(),z=L.z,h=15*z+4;let R;
- if(key!==L.key)R=[0,0,innerWidth,innerHeight];else{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let i=Math.max(0,L.from-4);i<P.length;i+=2){a=Math.min(a,P[i]);c=Math.max(c,P[i]);b=Math.min(b,P[i+1]);d=Math.max(d,P[i+1])}R=[Math.floor((a-h)*k)/k,Math.floor((b-h)*k)/k,Math.ceil((c+h)*k)/k,Math.ceil((d+h)*k)/k]}
+ const z=L.z,h=15*z+4;let R;
+ if(key!==L.key)R=[0,0,innerWidth,innerHeight];else{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let i=Math.max(0,L.from-4);i<P.length;i+=2){a=Math.min(a,P[i]);c=Math.max(c,P[i]);b=Math.min(b,P[i+1]);d=Math.max(d,P[i+1])}R=[a-h,b-h,c+h,d+h]}
  L.key=key;L.from=L.pts.length;
- const [r0,r1]=glowR(z),g=L.gx;g.save();g.beginPath();g.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.clip();g.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.restore();
+ const [r0,r1]=glowR(z),g=L.gx;clipDev(g,R,true);g.restore();
  for(const [t,a] of GLOW){g.globalAlpha=a;strokeRegion(g,R,2*(r0+(r1-r0)*t),L.col,P,true)}g.globalAlpha=1;
  strokeRegion(L.cx,R,2*z,'#fff',P)}
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(',');
@@ -1155,7 +1155,13 @@ const TRAILGAP=2;
 function trailAdd(L,x,y,u){const p=L.pts,n=p.length;if(n&&Math.hypot(x-p[n-2],y-p[n-1])*u<TRAILGAP)return;p.push(x,y)}
 /* stroke a trail (screen points P) inside region R as smooth curves, like the pen: each point is the
    control of a curve between the midpoints around it; pieces wholly outside R are skipped */
-function strokeRegion(x,R,w,col,P,keep){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();if(!keep)x.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();
+/* clip (and optionally clear) region R, rounded out to whole device pixels. With a scale that isn't a whole
+   number of device px per CSS px (Windows 125%, odd window heights), a clip edge in CSS px cut through a
+   pixel row: that row was half cleared and half redrawn, which left a stray line wherever new trail
+   was drawn over older glow. Call x.restore() when done. */
+function clipDev(x,R,clear){const t=x.getTransform(),X0=Math.floor(R[0]*t.a+t.e),Y0=Math.floor(R[1]*t.d+t.f),X1=Math.ceil(R[2]*t.a+t.e),Y1=Math.ceil(R[3]*t.d+t.f);
+ x.save();x.resetTransform();x.beginPath();x.rect(X0,Y0,X1-X0,Y1-Y0);x.clip();if(clear)x.clearRect(X0,Y0,X1-X0,Y1-Y0);x.setTransform(t)}
+function strokeRegion(x,R,w,col,P,keep){clipDev(x,R,!keep);x.strokeStyle=col;x.lineWidth=w;x.beginPath();
  const n=P.length/2,m=w/2+1;let sx=P[0],sy=P[1],open=false;if(n===1){x.moveTo(sx,sy);x.lineTo(sx+.01,sy)}
  for(let i=1;i<n;i++){const cx=P[2*i],cy=P[2*i+1],last=i===n-1,ex=last?cx:(cx+P[2*i+2])/2,ey=last?cy:(cy+P[2*i+3])/2;
   if(Math.max(sx,cx,ex)+m<R[0]||Math.min(sx,cx,ex)-m>R[2]||Math.max(sy,cy,ey)+m<R[1]||Math.min(sy,cy,ey)-m>R[3])open=false;
