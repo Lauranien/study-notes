@@ -1131,10 +1131,10 @@ function drawLaser(){if(!laser.raf)laser.raf=requestAnimationFrame(laserFrame)}
 const GLOW=(()=>{const N=24,out=[];let prev=0;for(let i=0;i<N;i++){const t=1-i/(N-1),C=Math.min(.999,Math.pow(1-t,2.2)),a=prev>=C?0:1-(1-C)/(1-prev);prev=Math.max(prev,C);if(a>0)out.push([t,a])}return out})();
 const glowR=z=>[1.2*z,15*z];
 /* draw a trail layer: only the new part, or all of it when the page moved under it */
-function flushLayer(L){if(!L.busy||L.pts.length<2)return;const v=lzView(L.pid);if(L.pid!=null&&!v)return;const key=v?v.u+','+v.x+','+v.y:'s';if(key===L.key&&L.from>=L.pts.length)return;
+function flushLayer(L){if(!L.busy||!L.pts.length)return;const v=lzView(L.pid);if(L.pid!=null&&!v)return;const key=v?v.u+','+v.x+','+v.y:'s';if(key===L.key&&L.from>=L.pts.length)return;
  const P=[];for(let i=0;i<L.pts.length;i+=2){const s=toScr(v,L.pts[i],L.pts[i+1]);P.push(s[0],s[1])}
  const k=lzK(),z=L.z,h=15*z+4;let R;
- if(key!==L.key)R=[0,0,innerWidth,innerHeight];else{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let i=Math.max(0,L.from-2);i<P.length;i+=2){a=Math.min(a,P[i]);c=Math.max(c,P[i]);b=Math.min(b,P[i+1]);d=Math.max(d,P[i+1])}R=[Math.floor((a-h)*k)/k,Math.floor((b-h)*k)/k,Math.ceil((c+h)*k)/k,Math.ceil((d+h)*k)/k]}
+ if(key!==L.key)R=[0,0,innerWidth,innerHeight];else{let a=1/0,b=1/0,c=-1/0,d=-1/0;for(let i=Math.max(0,L.from-4);i<P.length;i+=2){a=Math.min(a,P[i]);c=Math.max(c,P[i]);b=Math.min(b,P[i+1]);d=Math.max(d,P[i+1])}R=[Math.floor((a-h)*k)/k,Math.floor((b-h)*k)/k,Math.ceil((c+h)*k)/k,Math.ceil((d+h)*k)/k]}
  L.key=key;L.from=L.pts.length;
  const [r0,r1]=glowR(z),g=L.gx;g.save();g.beginPath();g.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.clip();g.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);g.restore();
  for(const [t,a] of GLOW){g.globalAlpha=a;strokeRegion(g,R,2*(r0+(r1-r0)*t),L.col,P,true)}g.globalAlpha=1;
@@ -1149,18 +1149,31 @@ function laserFrame(){laser.raf=0;const now=performance.now();if(laser.down&&las
  lx.clearRect(0,0,innerWidth,innerHeight);if(live||laser.down)drawLaser(); // keep following the page while anything is showing
  for(const r of laser.far.values())if(r.head){const v=lzView(r.pid);if(v){const h=toScr(v,r.head[0]+r.ax,r.head[1]+r.ay);drawHead(h[0],h[1],r.col,r.z)}}
  const head=laser.down&&laser.last?toScr(lzView(laser.pid),laser.last[0],laser.last[1]):laser.hover;if(head&&S.tool==='laser')drawHead(head[0],head[1],S.col.laser,SIZES.laser[S.sz.laser])}
-function trailTo(x,y){const a=laser.last,L=laser.cur;if(!a||!L)return;if(!L.pts.length)L.pts.push(a[0],a[1]);L.pts.push(x,y)}
-function strokeRegion(x,R,w,col,P,keep){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();if(!keep)x.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();let open=false;const m=w/2+1;
- for(let i=2;i<P.length;i+=2){const ax=P[i-2],ay=P[i-1],bx=P[i],by=P[i+1];if(Math.max(ax,bx)+m<R[0]||Math.min(ax,bx)-m>R[2]||Math.max(ay,by)+m<R[1]||Math.min(ay,by)-m>R[3]){open=false;continue}if(!open){x.moveTo(ax,ay);open=true}x.lineTo(bx,by)}x.stroke();x.restore()}
-function lzEase(u,min){const L=laser.lz;smEase(L);const x=L.ex,y=L.ey,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])*u<min)return;if(S.laser==='trail')trailTo(x,y);laser.last=[x,y];LIVE.lz(laser.pid,x,y)}
+// add a point to a trail only once it is TRAILGAP screen px from the last one: tiny steps (a slow or
+// resting pen) pile up wide glow circles on one spot, which made stray lines and slowed drawing
+const TRAILGAP=2;
+function trailAdd(L,x,y,u){const p=L.pts,n=p.length;if(n&&Math.hypot(x-p[n-2],y-p[n-1])*u<TRAILGAP)return;p.push(x,y)}
+/* stroke a trail (screen points P) inside region R as smooth curves, like the pen: each point is the
+   control of a curve between the midpoints around it; pieces wholly outside R are skipped */
+function strokeRegion(x,R,w,col,P,keep){x.save();x.beginPath();x.rect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.clip();if(!keep)x.clearRect(R[0],R[1],R[2]-R[0],R[3]-R[1]);x.strokeStyle=col;x.lineWidth=w;x.beginPath();
+ const n=P.length/2,m=w/2+1;let sx=P[0],sy=P[1],open=false;if(n===1){x.moveTo(sx,sy);x.lineTo(sx+.01,sy)}
+ for(let i=1;i<n;i++){const cx=P[2*i],cy=P[2*i+1],last=i===n-1,ex=last?cx:(cx+P[2*i+2])/2,ey=last?cy:(cy+P[2*i+3])/2;
+  if(Math.max(sx,cx,ex)+m<R[0]||Math.min(sx,cx,ex)-m>R[2]||Math.max(sy,cy,ey)+m<R[1]||Math.min(sy,cy,ey)-m>R[3])open=false;
+  else{if(!open){x.moveTo(sx,sy);open=true}if(last)x.lineTo(ex,ey);else x.quadraticCurveTo(cx,cy,ex,ey)}sx=ex;sy=ey}
+ x.stroke();x.restore()}
+function lzEase(u,min){const L=laser.lz;lzStep(L);const x=L.fx,y=L.fy,l=laser.last;if(l&&Math.hypot(x-l[0],y-l[1])*u<min)return;if(laser.cur)trailAdd(laser.cur,x,y,u);laser.last=[x,y];LIVE.lz(laser.pid,x,y)}
 function startLaser(e){pages.setPointerCapture?.(e.pointerId);laser.down=true;laser.pid=lzAnchor(e);const v=lzView(laser.pid),u=v?v.u:1;if(!v)laser.pid=null;
  const p=toPg(v,e.clientX,e.clientY);laser.last=p;LIVE.lz(laser.pid,p[0],p[1],'s');if(S.laser==='trail')laser.cur=takeLayer(laser.pid,S.col.laser,SIZES.laser[S.sz.laser]);
- laser.lz=smoother(p[0],p[1],lzSmooth(e)[1]/u,lzSmooth(e)[2]);if(S.laser==='trail')trailTo(p[0]+.01/u,p[1]);drawLaser();
+ laser.lz=lzSmoother(p[0],p[1],e,u);if(laser.cur)laser.cur.pts.push(p[0],p[1]);drawLaser();
  gesture={laser:1,ids:[e.pointerId],move(ev){if(ev.pointerType==='mouse'&&ev.buttons===0){gesture=null;ptrs.delete(ev.pointerId);return this.end(ev)}const evs=ev.getCoalescedEvents?ev.getCoalescedEvents():[ev],v=lzView(laser.pid),u=v?v.u:1;
    for(const q of (evs.length?evs:[ev])){const [rx,ry]=toPg(v,q.clientX,q.clientY);smPull(laser.lz,rx,ry);lzEase(u,1.5)}drawLaser()},
   end(ev){LIVE.lz(laser.pid,null,null,'e');laser.down=false;laser.hover=ev&&ev.pointerType!=='touch'?[ev.clientX,ev.clientY]:null;fadeTrail(laser.cur);laser.cur=null;drawLaser()}}}
 // fingers get one step lighter smoothing than chosen, so the dot doesn't lag behind a fast finger
 const lzSmooth=e=>{const si=S.smoothBy.laser;return SMOOTH[e.pointerType==='touch'?Math.max(0,si-1):si]};
+// laser smoothing: a third of the pen's dead zone, then two easing steps in a row (fx,fy) so turns come
+// out round instead of pointed; each step is quicker, so the dot lags about as much as with one
+function lzSmoother(x,y,e,u){const [,R,A]=lzSmooth(e);return Object.assign(smoother(x,y,R/3/u,2*A/(1+A)),{fx:x,fy:y})}
+function lzStep(L){smEase(L);L.fx+=(L.ex-L.fx)*L.A;L.fy+=(L.ey-L.fy)*L.A}
 pages.addEventListener('pointermove',e=>{if(S.tool!=='laser'||laser.down||e.pointerType==='touch')return;laser.hover=e.target.closest('.sheet')?[e.clientX,e.clientY]:null;drawLaser()});
 pages.addEventListener('pointerleave',()=>{if(laser.hover){laser.hover=null;drawLaser()}});
 addEventListener('blur',()=>{if(gesture&&gesture.laser){const g=gesture;gesture=null;ptrs.clear();g.end(null)}});
@@ -1178,10 +1191,10 @@ function farLaser(o,local){const now=performance.now();let r=laser.far.get(o.id)
  for(let i=0;i<n;i++)r.q.push(o.p[2*i],o.p[2*i+1],local?now:base+(i+1)*step);if(n&&!local)r.qEnd=base+32;
  r.end=o.e?Math.max(now,r.qEnd):0;drawLaser()}
 function farStep(now){let any=false;
- for(const [id,r] of laser.far){
+ for(const [id,r] of laser.far){const u=r.L&&r.q.length&&r.q[2]<=now?(lzView(r.pid)?.u||1):1;
   while(r.q.length&&r.q[2]<=now){const x=r.q[0],y=r.q[1],t=r.q[2];r.q.splice(0,3);
    if(r.head){const dt=Math.max(4,t-r.lt);r.v[0]=r.v[0]*.6+(x-r.head[0])/dt*.4;r.v[1]=r.v[1]*.6+(y-r.head[1])/dt*.4}
-   if(r.L){if(!r.L.pts.length)r.L.pts.push(x,y,x+.01,y);else r.L.pts.push(x,y)}r.head=[x,y];r.lt=t}
+   if(r.L)trailAdd(r.L,x,y,u);r.head=[x,y];r.lt=t}
   if(r.end&&!r.q.length&&now>=r.end){fadeTrail(r.L);laser.far.delete(id);continue}
   any=true;if(r.local||!r.head){r.ax=r.ay=0;continue}
   const k=Math.exp(-Math.max(0,now-r.lt-40)/70);let ax=r.v[0]*LEAD*k,ay=r.v[1]*LEAD*k;const l=Math.hypot(ax,ay);if(l>LEADMAX){ax*=LEADMAX/l;ay*=LEADMAX/l}r.ax=ax;r.ay=ay}
@@ -1851,9 +1864,9 @@ const LIVE=(()=>{
   const flushV=end=>{clearTimeout(bt);bt=0;if(!buf.length&&!end)return;send('vlz',{...look(),p:buf,s:st,e:end?1:0});buf=[];st=0};
   const put=(p,s,e)=>{buf.push(...p);farLaser({...look(),p,s,e},true)};
   pg.addEventListener('pointerdown',e=>{if(!V.p||me!=null)return;const laserOk=e.pointerType==='pen'||(e.pointerType==='mouse'&&e.button===0)||(e.pointerType==='touch'&&V.point);if(!laserOk)return;
-   e.preventDefault();me=e.pointerId;pg.setPointerCapture?.(e.pointerId);st=1;const [x,y]=pt(e),u=pg.getBoundingClientRect().width/1000,M=lzSmooth(e);sm=smoother(x,y,M[1]/u,M[2]);
+   e.preventDefault();me=e.pointerId;pg.setPointerCapture?.(e.pointerId);st=1;const [x,y]=pt(e);sm=lzSmoother(x,y,e,pg.getBoundingClientRect().width/1000);
    put([+x.toFixed(1),+y.toFixed(1)],1,0);flushV()});
-  pg.addEventListener('pointermove',e=>{if(e.pointerId!==me)return;const p=[];for(const q of (e.getCoalescedEvents?.()||[e])){const [x,y]=pt(q);smPull(sm,x,y);smEase(sm);p.push(+sm.ex.toFixed(1),+sm.ey.toFixed(1))}
+  pg.addEventListener('pointermove',e=>{if(e.pointerId!==me)return;const p=[];for(const q of (e.getCoalescedEvents?.()||[e])){const [x,y]=pt(q);smPull(sm,x,y);lzStep(sm);p.push(+sm.fx.toFixed(1),+sm.fy.toFixed(1))}
    if(p.length)put(p,0,0);if(!bt)bt=setTimeout(()=>flushV(),30)});
   const up=e=>{if(e.pointerId!==me)return;me=null;farLaser({...look(),p:[],e:1},true);flushV(true)};pg.addEventListener('pointerup',up);pg.addEventListener('pointercancel',up);
   // two fingers: zoom around the fingers; one finger scrolls normally
