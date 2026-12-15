@@ -423,6 +423,9 @@ function makeDrive(){
  let dbp;try{dbp=new Promise((res,rej)=>{const r=indexedDB.open('study-notes-drive',1);r.onupgradeneeded=()=>{for(const s of ['docs','files','meta','kv'])r.result.createObjectStore(s)};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){dbp=Promise.reject(e)}
  const tx=async(store,m,...a)=>{const d=await dbp;return new Promise((res,rej)=>{const t=d.transaction(store,m==='get'||m==='getAll'||m==='getAllKeys'?'readonly':'readwrite');const r=t.objectStore(store)[m](...a);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})};
  const kvGet=k=>tx('kv','get',k),kvSet=(k,v)=>tx('kv','put',v,k);
+ // One at a time: app saves and sync's read-merge-write steps on this device never run interleaved,
+ // so a download can't overwrite a save made in the same moment (and the reverse).
+ let lk=Promise.resolve();const locked=fn=>{const p=lk.then(fn);lk=p.catch(()=>{});return p};
  const metaGet=async k=>(await tx('meta','get',k))||{},metaSet=(k,v)=>tx('meta','put',v,k);
  // every [key,meta] pair, read in one go
  const allMeta=async()=>{const d=await dbp;return new Promise((res,rej)=>{const s=d.transaction('meta').objectStore('meta'),a=s.getAllKeys(),b=s.getAll();b.onsuccess=()=>res(a.result.map((k,i)=>[k,b.result[i]||{}]));b.onerror=()=>rej(b.error)})};
@@ -435,7 +438,7 @@ function makeDrive(){
  // ---- local page assembly (one file per page in Drive; older saves may have the page in several parts on the device) ----
  const pageDocs=pid=>tx('docs','getAll',IDBKeyRange.bound('ink_'+pid+'_','ink_'+pid+'_\uffff'));
  async function readPage(pid){const i=inkOf(await pageDocs(pid));if(!i)return null;if(!i.whole)return undefined;// mid-write: not ready
-  return {kind:'inkpage',nb:i.nb,page:pid,rev:i.rev,prev:i.prev,s:i.s,t:i.t,g:i.g}}
+  return {kind:'inkpage',nb:i.nb,page:pid,rev:i.rev,prev:i.prev,seen:i.seen,s:i.s,t:i.t,g:i.g}}
  async function writePage(p){for(const d of await pageDocs(p.page))await tx('docs','delete','ink_'+p.page+'_'+d.k);
   await tx('docs','put',{kind:'ink',nb:p.nb,page:p.page,k:0,n:1,rev:p.rev,s:p.s,t:p.t,g:p.g||[]},'ink_'+p.page+'_0')}
  async function readLocal(dk){if(dk.startsWith('ink_'))return readPage(dk.slice(4));const d=await tx('docs','get',dk);return d||null}
@@ -495,40 +498,46 @@ function makeDrive(){
  // ---- push local changes ----
  let pushAgain=false,pushT=0;
  function schedulePush(ms=2500){clearTimeout(pushT);pushT=setTimeout(()=>sync('push'),ms)}
- async function pushOne(dk,m){const v=await readLocal(dk);if(v===undefined)return false;// page mid-write
-  if(dk.startsWith('f:')){const id=dk.slice(2);if(m.gone){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
+ async function pushOne(dk){
+  if(dk.startsWith('f:')){const m=await metaGet(dk);if(!m.dirty)return false;const id=dk.slice(2);if(m.gone){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
    const blob=await fGet(id);if(!blob){m.dirty=0;await metaSet(dk,m);return true}const r=await uploadFile(m.fid,id,{sn:'file',k:id},blob,blob.type||'application/octet-stream');m.fid=r.id;m.ver=r.version;m.dirty=0;await metaSet(dk,m);return true}
-  let val=v;
-  if(v&&m.pend&&dk.startsWith('ink_')&&v.prev!==undefined){// the app tells us which version its save started from
-   if(v.prev===m.pend.rev||v.rev===m.pend.rev)m.pend=null;// it had already taken in the remote changes: its save (incl. erasing) wins
-  }
-  if(v&&v.prev!==undefined){val={...v};delete val.prev}
-  if(val&&m.pend&&m.stamp!==m.pend.stamp){// the app saved this since we merged in remote changes
-   const ids=new Set(idsOf(dk,v));
-   if(m.pend.adds.some(id=>ids.has(id)))m.pend=null;// ...and its save already has them
-   else{val=merge(dk,m.pend.base,val,m.pend.val);await writeLocal(dk,val);m.pend={base:v,val,adds:m.pend.adds,stamp:m.stamp,rev:val.rev};await metaSet(dk,m);await notify([dk])}}
-  if(!val){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});await tx('meta','delete',dk);return true}
+  // read (and, if needed, merge) what to upload without letting a save slip in between
+  const job=await locked(async()=>{const m=await metaGet(dk);if(!m.dirty)return null;m.stamp=m.stamp||uid();
+   const v=await readLocal(dk);if(v===undefined){await metaSet(dk,m);return null}// page mid-write
+   let val=v;
+   if(v&&m.pend&&dk.startsWith('ink_')&&(v.seen===m.pend.rev||v.prev===m.pend.rev||v.rev===m.pend.rev))m.pend=null;// the screen had already shown the synced changes: this save (erasing included) wins
+   if(v&&(v.prev!==undefined||v.seen!==undefined)){val={...v};delete val.prev;delete val.seen}
+   if(val&&m.pend&&m.stamp!==m.pend.stamp){// saved by a screen that never showed the changes sync brought in
+    const ids=new Set(idsOf(dk,v));
+    if(m.pend.adds.some(id=>ids.has(id)))m.pend=null;// ...but it already has them
+    else{val=merge(dk,m.pend.base,val,m.pend.val);await writeLocal(dk,val);m.pend={base:v,val,adds:m.pend.adds,stamp:m.stamp,rev:val.rev};await metaSet(dk,m);return{m,val,changed:true}}}
+   await metaSet(dk,m);return{m,val}});
+  if(!job)return false;const {m,val}=job;if(job.changed)await notify([dk]);
+  if(!val){if(m.fid)await gfetch(API+'/files/'+m.fid,{method:'DELETE'}).catch(e=>{if(e.status!==404)throw e});
+   await locked(async()=>{const now=await metaGet(dk);if(now.stamp===m.stamp)await tx('meta','delete',dk);else await metaSet(dk,{...now,fid:null})});return true}
   const r=await uploadFile(m.fid,dk+'.json',{sn:'doc',k:dk},new Blob([J(val)],{type:'application/json'}),'application/json');
-  const now=await metaGet(dk);// changed again while uploading?
-  await metaSet(dk,{...now,fid:r.id,ver:r.version,base:val,dirty:now.stamp!==m.stamp?1:0,pend:m.pend});return true}
+  await locked(async()=>{const now=await metaGet(dk);// changed again while uploading?
+   await metaSet(dk,{...now,fid:r.id,ver:r.version,base:val,dirty:now.stamp!==m.stamp?1:0,pend:m.pend})});return true}
  async function pushAll(){let n=0;
-  for(const [dk,m0] of await allMeta()){if(!m0.dirty)continue;const m=await metaGet(dk);if(!m.dirty)continue;m.stamp=m.stamp||uid();await metaSet(dk,m);if(await pushOne(dk,m))n++}
+  for(const [dk,m0] of await allMeta()){if(!m0.dirty)continue;if(await pushOne(dk))n++}
   DRIVE.pending=(await allMeta()).filter(([,m])=>m.dirty).length;return n}
 
  // ---- pull remote changes ----
  async function applyRemote(f){const p=f.appProperties||{};if(p.sn!=='doc'&&p.sn!=='file')return null;
   if(p.sn==='file'){const dk='f:'+p.k,m=await metaGet(dk);m.fid=f.id;m.ver=f.version;if(f.trashed||f.removed){delete mem[p.k];await tx('files','delete',p.k);await tx('meta','delete',dk);return null}await metaSet(dk,m);return null}
-  const dk=p.k,m=await metaGet(dk);
-  if(f.trashed||f.removed){if(m.dirty){m.fid=null;await metaSet(dk,m);return null}// we still have edits: re-create it
-   await writeLocal(dk,null);await tx('meta','delete',dk);return dk}
-  if(m.fid===f.id&&m.ver===f.version)return null;
+  const dk=p.k;
+  if(f.trashed||f.removed)return locked(async()=>{const m=await metaGet(dk);if(m.dirty){m.fid=null;await metaSet(dk,m);return null}// we still have edits: re-create it
+   await writeLocal(dk,null);await tx('meta','delete',dk);return dk});
+  const m0=await metaGet(dk);if(m0.fid===f.id&&m0.ver===f.version)return null;
   const rem=await (await gfetch(API+'/files/'+f.id+'?alt=media')).json();
-  const loc=await readLocal(dk);let v=rem;if(m.dirty&&loc)v=merge(dk,m.base,loc,rem);
-  await writeLocal(dk,v);
-  // The app may be busy and miss this update; remember what it had, so a stale save from it gets merged instead of wiping these changes.
-  const had=new Set(idsOf(dk,loc)),adds=idsOf(dk,v).filter(id=>!had.has(id));
-  const n={...m,fid:f.id,ver:f.version,base:rem,dirty:v!==rem||m.dirty?1:0,pend:adds.length?{base:loc,val:v,adds:adds.slice(0,200),stamp:m.stamp||null,rev:v&&v.rev}:(m.pend||null)};
-  await metaSet(dk,n);return dk}
+  return locked(async()=>{const m=await metaGet(dk);// read again: the app may have saved while we downloaded
+   if(m.fid===f.id&&m.ver===f.version)return null;
+   const loc=await readLocal(dk);let v=rem;if(m.dirty&&loc)v=merge(dk,m.base,loc,rem);
+   await writeLocal(dk,v);
+   // The app may be busy and miss this update; remember what it had, so a stale save from it gets merged instead of wiping these changes.
+   const had=new Set(idsOf(dk,loc)),adds=idsOf(dk,v).filter(id=>!had.has(id));
+   const n={...m,fid:f.id,ver:f.version,base:rem,dirty:v!==rem||m.dirty?1:0,pend:adds.length?{base:loc,val:v,adds:adds.slice(0,200),stamp:m.stamp||null,rev:v&&v.rev}:(m.pend||null)};
+   await metaSet(dk,n);return dk})}
  async function fullPull(){const fo=await getFolder();const start=(await gjson(API+'/changes/startPageToken')).startPageToken;const changed=[];let pt='';
   do{const r=await gjson(API+'/files?q='+encodeURIComponent("'"+fo+"' in parents and trashed=false")+'&pageSize=1000&fields=nextPageToken,files(id,version,appProperties)'+(pt?'&pageToken='+pt:''));
    for(const f of r.files||[]){const k=await applyRemote(f);if(k)changed.push(k)}pt=r.nextPageToken}while(pt);
@@ -560,7 +569,7 @@ function makeDrive(){
    catch(e){if(e.code==='signedout'){setState('signedout');return}console.error(e);DRIVE.err=navigator.onLine===false?'offline':(e.message||'error');setState('error')}
    finally{syncing=null;if(pushAgain){pushAgain=false;schedulePush(1500)}}})();return syncing}
  setInterval(()=>{if(document.visibilityState==='visible'&&DRIVE.state!=='signedout')sync('poll')},20000);
- document.addEventListener('visibilitychange',()=>{if(DRIVE.state==='signedout')return;if(document.visibilityState==='visible')sync('focus');else sync('hide')});
+ document.addEventListener('visibilitychange',()=>{if(DRIVE.state!=='signedout'&&document.visibilityState==='visible')sync('focus')});// on hide the app saves first, then calls upload()
  addEventListener('online',()=>sync('online'));
 
  // ---- backend interface used by the app ----
@@ -572,8 +581,9 @@ function makeDrive(){
   token:()=>token(),
   signOut:async()=>{await fetch('/auth/logout',{method:'POST'});tok=null;setState('signedout')},
   syncNow:()=>sync('signin'),
-  put:async(k,d)=>{await tx('docs','put',clone(d),k);const dk=dkeyOf(k,d),m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);DRIVE.pending=Math.max(DRIVE.pending,1);setState();schedulePush()},
-  del:async k=>{const d=await tx('docs','get',k);await tx('docs','delete',k);const dk=dkeyOf(k,d);const m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m);schedulePush()},
+  pushNow:()=>DRIVE.state==='signedout'?null:sync('hide'),
+  put:async(k,d)=>{await locked(async()=>{await tx('docs','put',clone(d),k);const dk=dkeyOf(k,d),m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m)});DRIVE.pending=Math.max(DRIVE.pending,1);setState();schedulePush()},
+  del:async k=>{await locked(async()=>{const d=await tx('docs','get',k);await tx('docs','delete',k);const dk=dkeyOf(k,d);const m=await metaGet(dk);m.dirty=1;m.stamp=uid();await metaSet(dk,m)});schedulePush()},
   watchNbs:cb=>{subs.nbs.add(cb);allDocs().then(a=>cb(a.filter(d=>d&&(d.kind==='nb'||d.kind==='fd'))));return()=>subs.nbs.delete(cb)},
   watchInk:(nb,cb)=>{if(!subs.ink.has(nb))subs.ink.set(nb,new Set());subs.ink.get(nb).add(cb);allDocs().then(a=>cb(a.filter(d=>d&&d.nb===nb)));return()=>subs.ink.get(nb)?.delete(cb)},
   queryInk:async nb=>(await allDocs()).filter(d=>d&&d.kind==='ink'&&(!nb||d.nb===nb)),
@@ -616,6 +626,10 @@ async function pump(key){const w=writers[key];if(w.busy||!w.next)return;const fn
  try{await fn();syncErr=null}catch(e){console.error(e);syncErr=e&&e.code==='quota_exceeded'?'Storage is full: delete something':'Could not save. Retrying…';if(!w.next)w.next=fn;setTimeout(()=>pump(key),4000)}
  w.busy=false;pendingW--;status();if(w.next&&!syncErr)pump(key)}
 window.addEventListener('beforeunload',e=>{if(pendingW||dirty.size){flush();e.preventDefault()}});
+// iPhone/iPad never send beforeunload and may close a hidden app: save the moment it is hidden, then upload
+const writesDone=()=>new Promise(r=>{const t0=Date.now(),w=()=>pendingW&&Date.now()-t0<5000?setTimeout(w,40):r();w()});
+function saveNow(){if(!B)return;if(S.drawing&&S.drawing.tool==='eraser')cancelDraw();flush();writesDone().then(()=>B.pushNow())}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});addEventListener('pagehide',saveNow);
 
 /* ---------- notebooks ---------- */
 const sortedNbs=()=>Object.values(S.nbs).filter(n=>!nbHidden(n)).sort((a,b)=>(b.updated||0)-(a.updated||0));
@@ -794,7 +808,7 @@ async function purgeNb(id){const nb=S.nbs[id];if(!nb)return;delete S.nbs[id];if(
  catch(e){toast('Some parts could not be deleted: '+e.message)}}
 async function restorePage(nbId,pid){const nb=S.nbs[nbId];if(!nb||!nb.bin)return;const i=nb.bin.findIndex(b=>b.page.id===pid);if(i<0)return;const [b]=nb.bin.splice(i,1);
  let at=b.after?nb.pages.findIndex(p=>p.id===b.after)+1:0;if(b.after&&at===0)at=nb.pages.length;nb.pages.splice(at,0,b.page);pageNb[pid]=nbId;
- if(!S.ink[pid]||!(S.ink[pid].s.length||S.ink[pid].t.length||S.ink[pid].g?.length)){const i=inkOf(await B.inkDocs(pid));S.ink[pid]=i?inkCopy(i):{s:[],t:[]};if(i)lastRev[pid]=i.rev}
+ if(!S.ink[pid]||!(S.ink[pid].s.length||S.ink[pid].t.length||S.ink[pid].g?.length)){const i=inkOf(await B.inkDocs(pid));S.ink[pid]=i?inkCopy(i):{s:[],t:[]};if(i)lastRev[pid]=seenRev[pid]=i.rev}
  saveNb(nb);if(S.cur===nbId){renderPages();sheetOf(pid)?.scrollIntoView({block:'start'})}renderTrash()}
 async function purgePage(nbId,pid){const nb=S.nbs[nbId];if(!nb||!nb.bin)return;const i=nb.bin.findIndex(b=>b.page.id===pid);if(i<0)return;const [b]=nb.bin.splice(i,1);saveNb(nb);
  try{for(const d of await B.inkDocs(pid))await B.del('ink_'+pid+'_'+d.k);if(b.page.asset&&!usedAssets(null,pid).has(b.page.asset))await B.delFile(b.page.asset)}catch(e){toast('Some parts could not be deleted: '+e.message)}delete S.ink[pid]}
@@ -805,21 +819,22 @@ $('#title').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 // A page's ink is one doc ink_<page>_0 (older saves split strokes over ink_<page>_1, _2… with the same rev).
 const groupInk=docs=>{const g={};for(const d of docs)if(d&&d.kind==='ink')(g[d.page]||(g[d.page]=[])).push(d);return g};
 function inkOf(docs){const head=docs.find(d=>d&&d.k===0);if(!head)return null;const parts=docs.filter(d=>d&&d.rev===head.rev).sort((a,b)=>a.k-b.k);
- return{nb:head.nb,rev:head.rev,prev:head.prev,whole:parts.length===(head.n||1),s:parts.flatMap(d=>d.s||[]),t:head.t||[],g:head.g||[]}}
+ return{nb:head.nb,rev:head.rev,prev:head.prev,seen:head.seen,whole:parts.length===(head.n||1),s:parts.flatMap(d=>d.s||[]),t:head.t||[],g:head.g||[]}}
 const inkCopy=i=>({s:i.s.slice(),t:i.t.map(o=>({...o})),g:(i.g||[]).map(o=>({...o}))});
-const dirty=new Set(),lastRev={},chunks={},editedAt={};let dirtyT=0,inkUnsub=null,pageNb={};
+// lastRev: the version this screen last saved or loaded; seenRev: the last version it loaded from storage (so sync knows what the screen had shown)
+const dirty=new Set(),lastRev={},seenRev={},chunks={},editedAt={};let dirtyT=0,inkUnsub=null,pageNb={};
 function markDirty(pid){LIVE.ink(pid);dirty.add(pid);editedAt[pid]=Date.now();status();clearTimeout(dirtyT);dirtyT=setTimeout(flushIdle,1500)}
 function flushIdle(){if(S.drawing){clearTimeout(dirtyT);dirtyT=setTimeout(flushIdle,800);return}flush()}
 function flush(){if(dirty.size)touched(S.cur);for(const pid of dirty){const nbId=pageNb[pid];if(nbId)queueWrite('ink_'+pid,inkWriter(pid,nbId))}dirty.clear();status()}
 // the whole page in one doc; extra parts left from older saves are removed
-function inkWriter(pid,nbId){return async()=>{const ink=S.ink[pid]||{s:[],t:[]},rev=uid(),prev=lastRev[pid]||null;lastRev[pid]=rev;
- await B.put('ink_'+pid+'_0',{kind:'ink',nb:nbId,page:pid,k:0,n:1,rev,prev,s:ink.s,t:ink.t,g:ink.g||[]});
+function inkWriter(pid,nbId){return async()=>{const ink=S.ink[pid]||{s:[],t:[]},rev=uid(),prev=lastRev[pid]||null,seen=seenRev[pid]||null;lastRev[pid]=rev;
+ await B.put('ink_'+pid+'_0',{kind:'ink',nb:nbId,page:pid,k:0,n:1,rev,prev,seen,s:ink.s,t:ink.t,g:ink.g||[]});
  for(let k=1;k<(chunks[pid]||1);k++)await B.del('ink_'+pid+'_'+k);chunks[pid]=1}}
 const busyPage=pid=>dirty.has(pid)||writers['ink_'+pid]?.busy||writers['ink_'+pid]?.next||Date.now()-(editedAt[pid]||0)<4000||S.drawing?.pid===pid;
 function onInk(docs){const g=groupInk(docs);
  for(const pid in g){chunks[pid]=Math.max(chunks[pid]||0,...g[pid].map(x=>x.k+1));if(busyPage(pid))continue;
   const i=inkOf(g[pid]);if(!i||i.rev===lastRev[pid]||!i.whole)continue;
-  lastRev[pid]=i.rev;S.ink[pid]=inkCopy(i);
+  lastRev[pid]=seenRev[pid]=i.rev;S.ink[pid]=inkCopy(i);
   if(S.sel?.pid===pid)S.sel=null;drawInk(pid);renderTexts(pid);renderStks(pid)}}
 
 /* ---------- open notebook / pages view ---------- */
@@ -1006,7 +1021,9 @@ function endDraw(e){const d=S.drawing;S.drawing=null;if(d.raf)cancelAnimationFra
  if(d.tool==='eraser'){if(d.er.length)erase(d,d.er);if(d.changed)commit(pid,d.before);return}
  if(d.poly){lassoSelect(pid,d.poly);return}
  if(d.st){clearTimeout(d.holdT);const p=d.st.p;if(d.shp){const b=boxOf(d.st);bbox.delete(d.st);if(!p.length||Math.max(b[2]-b[0],b[3]-b[1])<3)return}else if(!d.straight&&d.raw){const L=d.lz;if(L.A<1)for(let i=1;i<=3;i++){const t=i/4;p.push(L.ex+(d.raw[0]-L.ex)*t,L.ey+(d.raw[1]-L.ey)*t,L.pr)}if(Math.hypot(d.raw[0]-p[p.length-3],d.raw[1]-p[p.length-2])>.6)p.push(d.raw[0],d.raw[1],L.pr)}for(let i=0;i<p.length;i++)p[i]=+p[i].toFixed(i%3===2?2:1);ink.s.push(d.st);const c=d.sh.querySelector('canvas.ink');if(d.st.t==='pen'&&c&&c.width){strokePath(c.getContext('2d'),d.st,c.width/1000)}else drawInkRect(pid,strokeBox(d.st));commit(pid,d.before)}}
-function cancelDraw(){const d=S.drawing;if(!d)return;LIVE.cancel(d);clearTimeout(d.holdT);S.drawing=null;d.live&&d.live.remove();if(d.changed){S.ink[d.pid]=d.before;drawInk(d.pid)}}
+function cancelDraw(){const d=S.drawing;if(!d)return;LIVE.cancel(d);clearTimeout(d.holdT);S.drawing=null;d.live&&d.live.remove();
+ if(d.tool==='eraser'){if(d.er.length)erase(d,d.er);if(d.changed)commit(d.pid,d.before);return}// iPhone cancels touches (palm, second finger, system swipe): keep what was already erased
+ if(d.changed){S.ink[d.pid]=d.before;drawInk(d.pid)}}
 
 const bbox=new WeakMap();
 function snapAngle(x0,y0,x1,y1,on){if(!on)return[x1,y1];const a=Math.atan2(y1-y0,x1-x0),L=Math.hypot(x1-x0,y1-y0),q=Math.round(a/(Math.PI/12))*(Math.PI/12);return[x0+L*Math.cos(q),y0+L*Math.sin(q)]}
