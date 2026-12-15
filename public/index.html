@@ -76,7 +76,6 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .sheet.dk{background-color:#1a1a1a;--pm:#5a3333;--pl:#353d55;--pg:#2d323c;--pd:#4c5566}
 .sheet.dk>canvas.bg,.sheet.dk>img{filter:invert(.9) hue-rotate(180deg)}
 :root.dkp .sheet.pdf,:root.dkp .cov,:root.dkp .gthumb{background-color:#1a1a1a}
-.cov.dkt>img,.cov.dkt>canvas,.gthumb.dkt>canvas{filter:invert(.9) hue-rotate(180deg)}
 .dkbtn.on{color:var(--hot)}#dkMore.on{color:inherit}
 #dkMore{display:none}#bar.fn #dkMore{display:flex}#bar.fn #dkBar{display:none}/* narrow bar: the moon moves into ⋯ */
 .pfoot .dkinfo{color:var(--hot)}
@@ -427,6 +426,7 @@ if(!S.smoothBy){const o=ls.get('smooth',2);S.smoothBy={pen:o,hl:o}}if(S.smoothBy
    Paper and PDF/photo layer: CSS filter (GPU). Ink and text: lighter colours at draw time (DK.col / DK.hex).
    PDF pages on Auto get a quick brightness check after rendering: mostly white pages turn dark, dark or colourful slides stay. */
 const DK={res:new Map(),tres:new Map(),cols:new Map(),
+ cu:cc=>DK.active()&&cc.durl?cc.durl:cc.url,// the saved preview picture that fits the current look
  enabled:()=>ls.get('darkPages',null)??appDark(),
  toggle(){ls.set('darkPages',!DK.enabled());applyTheme();H.sig='';renderList();if(G.el?.classList.contains('show'))renderGrid();if($('#panel').dataset.kind==='settings')renderSettings();toast(DK.enabled()?'Dark pages on':'Dark pages off')},showInfo:()=>ls.get('darkInfo',false),
  active:()=>document.documentElement.classList.contains('dkp'),
@@ -445,13 +445,14 @@ const DK={res:new Map(),tres:new Map(),cols:new Map(),
  // put a page's class in step and repaint its ink and text if it changed
  apply(p){const sh=sheetOf(p.id);if(!sh)return;const on=DK.on(p),was=sh.classList.contains('dk');const inf=sh.parentNode.querySelector('.dkinfo');if(inf)inf.textContent=DK.info(p);
   if(on===was)return;sh.classList.toggle('dk',on);if(mounted.has(p.id)){drawInk(p.id);renderTexts(p.id)}},
- mark(box,p){if(!box||!p)return;const set=on=>box.classList.toggle('dkt',on);if(!DK.active())return set(false);
-  if(p.dark==='on')return set(true);if(p.dark==='off'||p.type==='img')return set(false);if(p.type!=='pdf')return set(true);
-  const r=DK.res.get(p.asset+':'+p.n)||DK.tres.get(p.asset+':'+p.n);if(r)return set(r.light);
-  const el=box.querySelector('img,canvas');if(!el)return;const go=()=>{try{const t=DK.measure(el);DK.tres.set(p.asset+':'+p.n,t);set(t.light)}catch{}};
-  el.tagName==='IMG'?(el.complete?go():el.addEventListener('load',go,{once:true})):go()},
+ // would this page be shown dark (when dark pages are on)? bg: the page's rendered background, for PDFs not checked yet
+ would(p,bg){if(p.dark==='on')return true;if(p.dark==='off'||p.type==='img')return false;if(p.type!=='pdf')return true;
+  const key=p.asset+':'+p.n;let r=DK.res.get(key)||DK.tres.get(key);if(!r&&bg){r=DK.measure(bg);DK.tres.set(key,r)}return r?r.light:true},
+ // the same look as the CSS filter invert(.9) hue-rotate(180deg), on pixels (for preview pictures)
+ invert(x,w,h){const im=x.getImageData(0,0,w,h),d=im.data;for(let i=0;i<d.length;i+=4){const r=229.5-.8*d[i],g=229.5-.8*d[i+1],b=229.5-.8*d[i+2];
+  d[i]=-.574*r+1.43*g+.144*b;d[i+1]=.426*r+.43*g+.144*b;d[i+2]=.426*r+1.43*g-.856*b}x.putImageData(im,0,0)},
  refresh(){const nb=S.nbs?.[S.cur];if(!nb||!$('#pages'))return;for(const p of nb.pages)DK.apply(p)},
- is:c=>!!c.canvas?.parentNode?.classList?.contains('dk'),col(c,v){return DK.is(c)?DK.hex(v):v},
+ is:c=>!!(c.dk||c.canvas?.parentNode?.classList?.contains('dk')),col(c,v){return DK.is(c)?DK.hex(v):v},
  hlA:c=>DK.is(c)?.55:.38,// highlighter shows a bit stronger on a dark page
  // black and greys → near-white; colours keep their hue and get a little lighter
  hex(v){let r=DK.cols.get(v);if(r)return r;const m=/^#([0-9a-f]{6})$/i.exec(v||'');if(!m){DK.cols.set(v,v);return v}
@@ -704,7 +705,7 @@ function renderList(){renderFdTree();if(S.cur)return;if(H.view.startsWith('fd:')
  const pos=ls.get('pos',null),cn=pos&&S.nbs[pos.nb];const C=$('#cont');
  if(cn&&!nbHidden(cn)&&all.length&&!fd){const n=Math.min(pos.i+1,cn.pages.length);C.hidden=false;C.dataset.id=cn.id;C.dataset.i=n;
   C.innerHTML=`<span class="cov" style="${covStyle(cn.pages[0])};width:${cn.pages[0]&&cn.pages[0].w>cn.pages[0].h?54:38}px"><img alt=""></span><div style="min-width:0"><div class="lab">Continue</div><b>${esc(cn.name||'Untitled')}</b> <small>· page ${n} of ${cn.pages.length}</small></div><span class="open">Open<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>`;
-  const cc=covCache[cn.id];if(cc){C.querySelector('img').src=cc.url;DK.mark(C.querySelector('.cov'),cn.pages[0])}else C.querySelector('.cov').style.visibility='hidden'}else C.hidden=true;
+  const cc=covCache[cn.id];if(cc)C.querySelector('img').src=DK.cu(cc);else C.querySelector('.cov').style.visibility='hidden'}else C.hidden=true;
  const K=$('#cards'),sig=JSON.stringify([H.view,fds.map(f=>[f.id,f.name,fdCount(f.id)]),a.map(n=>[n.id,n.name,n.pages.length,ago(lastAt(n)),JSON.stringify(n.pages[0]||0)])]);if(sig===H.sig&&K.childElementCount)return;H.sig=sig;H.io&&H.io.disconnect();
  K.innerHTML=fds.map(f=>`<div class="card fd" data-fd="${esc(f.id)}"><div class="stage"><button class="fcov" aria-label="Open folder ${esc(f.name)}"><span>${fdCount(f.id)||''}</span></button></div>
   <div class="cmeta"><div><b>${esc(f.name)}</b><small>${esc(fdSummary(f.id))}</small></div><button class="more" aria-label="Folder options">${svg('more')}</button></div></div>`).join('')+a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><div class="stage"><button class="cov" style="${covStyle(p0)}" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button></div>
@@ -729,16 +730,16 @@ async function pageInk(nbId,pid){if(S.ink[pid]&&S.cur===nbId)return {ink:S.ink[p
  const i=inkOf(await B.inkDocs(pid));return i?{ink:i,rev:i.rev}:{ink:{s:[],t:[]},rev:''}}
 function drawCover(nb,box){const p=nb.pages[0];const c=box.querySelector('canvas');if(!p||!c)return;
  const cc=covCache[nb.id],quick=cc&&cc.pid===p.id;
- if(quick){const img=new Image();img.src=cc.url;img.alt='';c.replaceWith(img);DK.mark(box,p)}
+ if(quick){const img=new Image();img.src=DK.cu(cc);img.alt='';c.replaceWith(img)}
  covQ=covQ.then(async()=>{try{if(!box.isConnected)return;const {ink,rev}=await pageInk(nb.id,p.id);
-  const sig=JSON.stringify([p.id,p.type,p.paper,p.asset,p.n,rev,S.hidden.has(p.id)]);if(cc&&cc.sig===sig&&quick)return;
+  const sig=JSON.stringify([p.id,p.type,p.paper,p.asset,p.n,rev,S.hidden.has(p.id),p.dark,'d1']);if(cc&&cc.sig===sig&&quick)return;
   const cv=document.createElement('canvas');cv.style.cssText='position:absolute;left:-9999px;width:180px';document.body.appendChild(cv);
   const hadPdf=p.type==='pdf'&&pdfDocs[p.asset];
-  try{await renderThumb(p,cv,S.hidden.has(p.id)?{s:[],t:[]}:ink)}finally{cv.remove()}
+  let dc=null;try{dc=await renderThumb(p,cv,S.hidden.has(p.id)?{s:[],t:[]}:ink,'both')}finally{cv.remove()}
   if(p.type==='pdf'&&!hadPdf&&!(S.cur&&S.nbs[S.cur]?.pages.some(x=>x.asset===p.asset))){const d=pdfDocs[p.asset];delete pdfDocs[p.asset];d&&d.then(x=>x.destroy()).catch(()=>{})}
-  const url=cv.toDataURL('image/jpeg',.82);covCache[nb.id]={sig,url,pid:p.id};covSave(nb.id);
-  if(box.isConnected){const img=new Image();img.src=url;img.alt='';const old=box.querySelector('canvas,img');old?old.replaceWith(img):box.prepend(img);DK.mark(box,p)}
-  const ci=$('#cont').dataset.id===nb.id&&$('#cont .cov');if(ci){ci.style.visibility='';ci.querySelector('img').src=url;DK.mark(ci,p)}}catch(e){console.warn('cover',e)}});return covQ}
+  const url=cv.toDataURL('image/jpeg',.82),durl=dc&&dc.toDataURL('image/jpeg',.82);covCache[nb.id]={sig,url,durl,pid:p.id};covSave(nb.id);const show=DK.cu(covCache[nb.id]);
+  if(box.isConnected){const img=new Image();img.src=show;img.alt='';const old=box.querySelector('canvas,img');old?old.replaceWith(img):box.prepend(img)}
+  const ci=$('#cont').dataset.id===nb.id&&$('#cont .cov');if(ci){ci.style.visibility='';ci.querySelector('img').src=show}}catch(e){console.warn('cover',e)}});return covQ}
 $('#cards').addEventListener('click',e=>{const card=e.target.closest('.card');if(!card||Date.now()-hdEnd<250)return;const id=card.dataset.id,fid=card.dataset.fd;
  if(fid){if(e.target.closest('.more'))return fdMenu(e.target.closest('.more'),fid);if(e.target.closest('.fcov'))setView('fd:'+fid);return}
  if(e.target.closest('.more'))return nbMenu(e.target.closest('.more'),id);if(e.target.closest('.cov'))openNb(id)});
@@ -1411,7 +1412,7 @@ async function paintAll(c,ink,k){await paintStks(c,ink.g,k);paintInk(c,ink.s,k);
 function paintPaper(c,paper,k,w,h){c.fillStyle='#fff';c.fillRect(0,0,w*k,h*k);if(paper==='lined'){c.fillStyle='#cdd6ec';for(let y=31;y<h;y+=32)c.fillRect(0,y*k,w*k,Math.max(1,k));c.fillStyle='#f1c0c0';c.fillRect(86*k,0,2*k,h*k)}
  else if(paper==='grid'){c.fillStyle='#dfe4ef';for(let y=24;y<h;y+=25)c.fillRect(0,y*k,w*k,Math.max(1,k));for(let x=24;x<w;x+=25)c.fillRect(x*k,0,Math.max(1,k),h*k)}
  else if(paper==='dots'){c.fillStyle='#b4bccb';for(let y=12.5;y<h;y+=25)for(let x=12.5;x<w;x+=25){c.beginPath();c.arc(x*k,y*k,1.9*k,0,7);c.fill()}}}
-function paintTexts(c,texts,k){for(const t of texts){c.fillStyle=t.c;c.font=`${t.s*k}px Figtree, system-ui, sans-serif`;c.textBaseline='top';let y=t.y;const lh=t.s*1.3;
+function paintTexts(c,texts,k){for(const t of texts){c.fillStyle=DK.col(c,t.c);c.font=`${t.s*k}px Figtree, system-ui, sans-serif`;c.textBaseline='top';let y=t.y;const lh=t.s*1.3;
  for(const para of t.v.split('\n')){let line='';for(const w of para.split(/(\s+)/)){const tryL=line+w;if(c.measureText(tryL).width>t.w*k&&line.trim()){c.fillText(line.trimEnd(),t.x*k,(y+lh*.12)*k);y+=lh;line=w.trimStart()}else line=tryL}c.fillText(line,t.x*k,(y+lh*.12)*k);y+=lh}}}
 async function inkFor(nb,withBin){const all={},g=groupInk(await B.queryInk(nb.id));
  for(const p of withBin?[...nb.pages,...(nb.bin||[]).map(b=>b.page)]:nb.pages){if(S.cur===nb.id&&S.ink[p.id]){all[p.id]=S.ink[p.id];continue}const i=inkOf(g[p.id]||[]);
@@ -1481,16 +1482,20 @@ function renderGrid(){const nb=S.nbs[S.cur];if(!nb)return closeGrid();for(const 
  GB.innerHTML=nb.pages.map((p,i)=>`<div class="gcell${p.id===G.cur?' cur':''}${G.sel.has(p.id)?' sel':''}" data-id="${esc(p.id)}"><button class="gplus" title="Add a page here" aria-label="Add a page before page ${i+1}">+</button><div class="gthumb" style="aspect-ratio:${+p.w}/${+p.h}"><canvas></canvas></div><div class="glab">${i+1}</div></div>`).join('')+
   `<div class="gcell gendc"><button class="gend" style="aspect-ratio:1000/1414">${svg('plus')}<span>Add page</span></button><div class="glab">&nbsp;</div></div>`;
  GB.scrollTop=sc;
- G.io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){G.io.unobserve(e.target);const p=nb.pages.find(x=>x.id===e.target.closest('.gcell').dataset.id);if(p)renderThumb(p,e.target.querySelector('canvas')).then(()=>DK.mark(e.target,p))}},{root:GB,rootMargin:'500px 0px'});
+ G.io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){G.io.unobserve(e.target);const p=nb.pages.find(x=>x.id===e.target.closest('.gcell').dataset.id);if(p)renderThumb(p,e.target.querySelector('canvas'),null,DK.active()&&'dark')}},{root:GB,rootMargin:'500px 0px'});
  for(const t of GB.querySelectorAll('.gthumb'))G.io.observe(t);renderGbar()}
 function renderGbar(){const bar=G.el.querySelector('.gbar'),n=G.sel.size;bar.hidden=!G.selMode;
  bar.innerHTML=`<span>${n} selected</span>`+(n?[['del','Delete','x'],['dup','Duplicate'],['move','Move to…'],['copy','Copy to…'],['pdf','Export PDF'],['hide','Hide/show drawings']].map(([k,l,c])=>`<button data-g="${k}"${c?` class="${c}"`:''}>${l}</button>`).join(''):'<span style="opacity:.7">Tap pages to select them</span>')}
 const loadUrl=u=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u});
-async function renderThumb(p,c,inkArg){const W=c.clientWidth||150,w=Math.round(W*Math.min(devicePixelRatio||1,2)),h=Math.round(w*p.h/p.w);c.width=w;c.height=h;const x=c.getContext('2d'),k=w/1000;
+// want: 'dark' = draw the page as dark pages show it (if it would be dark); 'both' = draw the normal look and return a dark copy (or null)
+async function renderThumb(p,c,inkArg,want){const W=c.clientWidth||150,w=Math.round(W*Math.min(devicePixelRatio||1,2)),h=Math.round(w*p.h/p.w);c.width=w;c.height=h;const x=c.getContext('2d'),k=w/1000;
  try{if(p.type==='blank')paintPaper(x,p.paper,k,1000,1000*p.h/p.w);else{x.fillStyle='#fff';x.fillRect(0,0,w,h);
   if(p.type==='img'){const u=B.url(p.asset)||await B.prep(p.asset);if(u)x.drawImage(await loadUrl(u),0,0,w,h)}
   else{const job=pdfQ.then(async()=>{if(!c.isConnected)return;const doc=await getPdf(p.asset),pg=await doc.getPage(p.n);await pg.render({canvasContext:x,viewport:pg.getViewport({scale:w/pg.getViewport({scale:1}).width})}).promise});pdfQ=job.catch(()=>{});await job}}}catch(e){console.warn(e)}
- const ink=inkArg||S.ink[p.id];if(ink&&(inkArg||!S.hidden.has(p.id)))await paintAll(x,ink,k)}
+ const ink=inkArg||S.ink[p.id],show=ink&&(inkArg||!S.hidden.has(p.id));let dc=null;
+ if(want&&DK.would(p,c)){dc=document.createElement('canvas');dc.width=w;dc.height=h;const y=dc.getContext('2d',{willReadFrequently:true});y.drawImage(c,0,0);DK.invert(y,w,h);y.dk=true;if(show)await paintAll(y,ink,k);
+  if(want==='dark'){x.drawImage(dc,0,0);dc.width=0;return null}}
+ if(show)await paintAll(x,ink,k);return dc}
 const selIds=()=>S.nbs[S.cur].pages.filter(p=>G.sel.has(p.id)).map(p=>p.id);
 function tapCell(pid){const nb=S.nbs[S.cur];if(G.selMode){G.sel.has(pid)?G.sel.delete(pid):G.sel.add(pid);GB.querySelector(`.gcell[data-id="${CSS.escape(pid)}"]`)?.classList.toggle('sel',G.sel.has(pid));$('#gAll').textContent=G.sel.size===nb.pages.length?'Select none':'Select all';renderGbar();return}
  const i=nb.pages.findIndex(p=>p.id===pid);closeGrid();requestAnimationFrame(()=>goPage(i+1))}
