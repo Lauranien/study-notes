@@ -102,7 +102,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 /* BOOKMARKS: sticky-note tabs behind the right edge of every page */
 :root{--bm0:light-dark(#ffe27a,#c9ad4e);--bm1:light-dark(#ffb3c1,#c7808f);--bm2:light-dark(#a9d4ff,#7ea3c9);--bm3:light-dark(#b6e3a1,#88ad78);--bm4:light-dark(#ffc98a,#c99a5f);--bm5:light-dark(#d6c1ff,#a493cc)}
 .page{position:relative}
-.bmz{position:absolute;top:0;left:100%;overflow:hidden;pointer-events:none}
+.bmz{position:absolute;top:0;left:100%;overflow:hidden;touch-action:none}
 .bmtab{position:absolute;left:0;width:240px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;cursor:pointer;border-radius:0 7px 7px 0;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;color:#1c170d;font-weight:600;box-shadow:0 1px 2px #0003,inset 0 -2px 0 #0000000f;will-change:transform}
 .bmtab.own{box-shadow:0 1px 2px #0003,inset 0 0 0 1.5px #0005}.bmtab.pick{box-shadow:0 1px 3px #0005,inset 0 0 0 2.5px var(--ink)}
 .bmtab span{display:block;flex:none;white-space:nowrap;overflow:hidden;padding:0 4px 0 9px;will-change:transform,opacity;opacity:0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000)}
@@ -1029,6 +1029,7 @@ function localPt(e,r){return[(e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*1
 const pres=e=>e.pointerType==='pen'?(e.pressure||.5):.5;
 const pages=$('#pages'),scroller=$('#scroller');
 pages.addEventListener('pointerdown',e=>{
+ if(BM.act&&BM.act.drag&&e.pointerType==='touch'){e.preventDefault();return}// picking a bookmark: the finger owns the screen until it lifts
  const sh=e.target.closest('.sheet');ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.pointerType});
  if(e.target.closest('.pfoot'))return;
  if(e.target.closest('.bmtab')){BM.down(e);return}
@@ -1052,8 +1053,8 @@ pages.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(p){p.p
  if(gesture){gesture.move(e);return}if(S.drawing&&S.drawing.id===e.pointerId)moveDraw(e)});
 const endPtr=e=>{ptrs.delete(e.pointerId);if(gesture&&gesture.ids.includes(e.pointerId)){gesture.end(e);gesture=null}else if(S.drawing&&S.drawing.id===e.pointerId){e.type==='pointercancel'&&S.drawing.touch?cancelDraw():endDraw(e)}};
 pages.addEventListener('pointerup',endPtr);pages.addEventListener('pointercancel',endPtr);
-pages.addEventListener('touchstart',e=>{if(e.target.closest('.bmtab')){e.preventDefault();return}if(e.target.closest('.sheet')&&!e.target.closest('.tx,.stkbar'))e.preventDefault()},{passive:false});
-pages.addEventListener('touchmove',e=>{if(e.target.closest('.sheet')&&!e.target.closest('.tx'))e.preventDefault()},{passive:false});
+pages.addEventListener('touchstart',e=>{if(e.target.closest('.bmz')||BM.act&&BM.act.drag){e.preventDefault();return}if(e.target.closest('.sheet')&&!e.target.closest('.tx,.stkbar'))e.preventDefault()},{passive:false});
+pages.addEventListener('touchmove',e=>{if(BM.act&&BM.act.drag||BM.hold){e.preventDefault();return}if(e.target.closest('.sheet')&&!e.target.closest('.tx'))e.preventDefault()},{passive:false});
 pages.addEventListener('contextmenu',e=>{if(e.target.closest('.sheet'))e.preventDefault()});
 
 function startPan(e){pages.setPointerCapture?.(e.pointerId);let vx=0,vy=0,lt=performance.now();cancelAnimationFrame(startPan.raf);
