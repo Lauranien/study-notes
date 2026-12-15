@@ -104,7 +104,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .page{position:relative}
 .bmz{position:absolute;top:0;left:100%;overflow:hidden;pointer-events:none}
 .bmtab{position:absolute;left:0;width:240px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;cursor:pointer;border-radius:0 7px 7px 0;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;color:#1c170d;font-weight:600;box-shadow:0 1px 2px #0003,inset 0 -2px 0 #0000000f;will-change:transform}
-.bmtab.own{box-shadow:0 1px 2px #0003,inset 0 0 0 1.5px #0005}
+.bmtab.own{box-shadow:0 1px 2px #0003,inset 0 0 0 1.5px #0005}.bmtab.pick{box-shadow:0 1px 3px #0005,inset 0 0 0 2.5px var(--ink)}
 .bmtab span{display:block;flex:none;white-space:nowrap;overflow:hidden;padding:0 4px 0 9px;will-change:transform,opacity;opacity:0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000)}
 .pfoot button.bmon{color:var(--hot)}.pfoot button.bmon svg{fill:currentColor}
 #bmTip{position:fixed;z-index:115;background:var(--bar);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:600;font-size:15px;box-shadow:0 8px 24px -6px #0006;white-space:nowrap;display:none;align-items:center;gap:8px;pointer-events:none;max-width:70vw}
@@ -1366,7 +1366,7 @@ function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,
    nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page shows the whole set
    (in page order), tucked behind its right edge in the desk margin, so the tabs move and zoom with the pages.
    Pen/mouse near the edge: a wave pushes out the tabs near the pointer and fades their names in. Click: jump.
-   Fingers: touch and hold (or slide), move up/down to pick, let go to jump. */
+   Fingers: touch the tabs, slide left onto the page, move up/down to pick, let go to jump; letting go over the tabs cancels. */
 const BM={act:null,raf:0,
  list(){const nb=S.nbs[S.cur];if(!nb||!nb.bm)return[];const ix=new Map(nb.pages.map((p,i)=>[p.id,i]));return nb.bm.filter(b=>ix.has(b.pid)).map(b=>({...b,i:ix.get(b.pid)})).sort((a,b)=>a.i-b.i)},
  // tab size and spacing in screen px for a sheet of W x H
@@ -1384,8 +1384,8 @@ const BM={act:null,raf:0,
    const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.title=has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page'}}},
  rest(z,t){return Math.min(t.classList.contains('own')?18:13,z._room)},
  // put each tab at its current stick-out; returns true while any tab is still moving
- paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,220),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
-  [...z.children].forEach((t,k)=>{const rest=BM.rest(z,t);let tgt=rest;
+ paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,180),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
+  [...z.children].forEach((t,k)=>{const rest=BM.rest(z,t);let tgt=rest;t.classList.toggle('pick',!!(r&&r.drag&&!r.cancel&&r.sel===t));
    if(r){const cy=zr.top+(g.top+k*g.gap+g.h/2)*sc,sig=Math.max(g.gap*1.25*sc,26);tgt=rest+(max-rest)*r.k*Math.exp(-(((cy-r.y)/sig)**2))}
    const o=t._o==null?tgt:t._o+(tgt-t._o)*.28,done=Math.abs(tgt-o)<.4,v=done?tgt:o;t._o=v;if(!done)moving=true;
    t.style.transform=`translateX(${(v-240).toFixed(1)}px)`;const sp=t.firstChild;sp.style.transform=`translateX(${(240-v).toFixed(1)}px)`;sp.style.width=v.toFixed(1)+'px';sp.style.opacity=clamp((v-rest-8)/50,0,1).toFixed(2)});
@@ -1395,28 +1395,29 @@ const BM={act:null,raf:0,
  // the page section at screen height y
  secAt(y){for(const sec of pages.children){const r=sec.getBoundingClientRect();if(y<r.bottom+11)return y>=r.top-11?sec:null}return null},
  hover(e){if(!S.cur||e.pointerType==='touch'||BM.act&&BM.act.drag)return;
+  // only once the pointer is past the page's right edge, beside the tabs
   let a=null;if(!e.buttons&&!S.drawing&&!gesture){const sec=BM.secAt(e.clientY),z=sec&&sec.querySelector(':scope>.bmz');
-   if(z){const sr=sec.firstChild.getBoundingClientRect(),d=e.clientX-sr.right,k=d<-48?0:d<0?1+d/48:d<=z._room+40?1:0;if(k>0&&e.clientY>=sr.top-11&&e.clientY<=sr.bottom+11)a={z,y:e.clientY,x:e.clientX,k}}}
+   if(z){const sr=sec.firstChild.getBoundingClientRect(),d=e.clientX-sr.right;if(d>=0&&d<=z._room+40&&e.clientY>=sr.top-11&&e.clientY<=sr.bottom+11)a={z,y:e.clientY,x:e.clientX,k:1}}}
   if(a||BM.act){BM.act=a;BM.kick()}},
- // the tab nearest to screen height y on wrapper z
- pick(z,y){let best=null,bd=1e9;for(const t of z.children){const r=t.getBoundingClientRect(),d=Math.abs((r.top+r.bottom)/2-y);if(d<bd){bd=d;best=t}}return best},
+ // the label above the finger while picking a tab
  tip(){const T=BM.tipEl||(BM.tipEl=Object.assign(document.createElement('div'),{id:'bmTip'}));if(!T.isConnected)document.body.appendChild(T);const a=BM.act;
-  let t=null;if(a&&a.k>.6){t=BM.pick(a.z,a.y);if(t&&!a.drag){const sp=t.firstChild;if(sp.scrollWidth<=sp.clientWidth+1||Math.abs(t.getBoundingClientRect().top+t.offsetHeight/2-a.y)>40)t=null}}
-  if(!t){T.classList.remove('show');return}
-  const b=BM.list().find(x=>x.pid===t.dataset.pid);if(!b){T.classList.remove('show');return}
-  T.innerHTML=`<i style="background:var(--bm${(+b.c||0)%6})"></i><b>${esc(b.name)}</b><small>p. ${b.i+1}</small>`;T.classList.add('show');
-  const x=a.drag?a.x-34:a.z.getBoundingClientRect().left-10;T.style.left='auto';T.style.right=Math.max(8,innerWidth-x)+'px';T.style.top=clamp(a.y-(a.drag?64:20),8,innerHeight-50)+'px'},
+  const b=a&&a.drag&&BM.list().find(x=>x.pid===a.sel.dataset.pid);if(!b){T.classList.remove('show');return}
+  T.innerHTML=a.cancel?'<b>Release to cancel</b>':`<i style="background:var(--bm${(+b.c||0)%6})"></i><b>${esc(b.name)}</b><small>p. ${b.i+1}</small>`;T.classList.add('show');
+  const w=T.offsetWidth;T.style.right='auto';T.style.left=clamp(a.x-w/2,8,innerWidth-w-8)+'px';T.style.top=clamp(a.fy-84,8,innerHeight-50)+'px'},
  jump(pid){const nb=S.nbs[S.cur];const i=nb?nb.pages.findIndex(p=>p.id===pid):-1;if(i>=0)goPage(i+1)},
  down(e){const t=e.target.closest('.bmtab'),z=t.parentNode;e.preventDefault();cancelAnimationFrame(startPan.raf);pages.setPointerCapture?.(e.pointerId);
-  const x0=e.clientX,y0=e.clientY,a={z,y:y0,x:x0,k:1,drag:false};const go=()=>{a.drag=true;BM.act=a;BM.kick()};
-  const hold=setTimeout(go,e.pointerType==='touch'?260:400);if(e.pointerType!=='touch'){BM.act=a;BM.kick()}
-  gesture={ids:[e.pointerId],move(ev){a.x=ev.clientX;a.y=ev.clientY;if(!a.drag&&Math.hypot(a.x-x0,a.y-y0)>8){clearTimeout(hold);go()}if(a.drag){BM.act=a;BM.kick()}},
-   end(ev){clearTimeout(hold);const tt=a.drag?BM.pick(z,a.y):t;BM.act=null;BM.kick();if(ev.type!=='pointercancel'&&tt)BM.jump(tt.dataset.pid)}}},
+  if(e.pointerType!=='touch'){gesture={ids:[e.pointerId],move(){},end(ev){if(ev.type!=='pointercancel')BM.jump(t.dataset.pid)}};return}// pen or mouse: a click jumps
+  // finger: slide left onto the page, then up/down picks (each tab gets a fixed slice of travel from where you started,
+  // ~40% of the screen height for the whole set); letting go back over the tabs cancels
+  const tabs=[...z.children],i0=tabs.indexOf(t),step=clamp(innerHeight*.4/tabs.length,26,60),y0=e.clientY,a={z,drag:true,k:0,x:0,y:0,fy:0,sel:t,cancel:true};
+  const upd=(x,y)=>{a.sel=tabs[clamp(i0+Math.round((y-y0)/step),0,tabs.length-1)];a.x=x;a.fy=y;a.cancel=x>=z.getBoundingClientRect().left-6;a.k=a.cancel?0:1;const r=a.sel.getBoundingClientRect();a.y=(r.top+r.bottom)/2};
+  upd(e.clientX,e.clientY);BM.act=a;BM.kick();
+  gesture={ids:[e.pointerId],move(ev){upd(ev.clientX,ev.clientY);BM.kick()},end(ev){const sel=a.sel,c=a.cancel;BM.act=null;BM.kick();if(ev.type!=='pointercancel'&&!c)BM.jump(sel.dataset.pid)}}},
  // the name and colour box by the page's Bookmark button
  edit(btn,pid){const nb=S.nbs[S.cur];if(!nb)return;closeMenu();document.getElementById('bmPop')?.remove();nb.bm=nb.bm||[];
   const cur=nb.bm.find(b=>b.pid===pid),i=nb.pages.findIndex(p=>p.id===pid);let c=cur?+cur.c||0:(nb.bm.length?((+nb.bm.at(-1).c||0)+1)%6:0);
   const P=document.createElement('div');P.className='pop';P.id='bmPop';
-  P.innerHTML=`<div class="psec"><div class="pcap">${cur?'Bookmark name':'Name this bookmark'}</div><input maxlength="60" enterkeyhint="done" value="${esc(cur?cur.name:'Page '+(i+1))}"></div><div class="psec"><div class="pcap">Colour</div><div class="sws">${[0,1,2,3,4,5].map(k=>`<button data-c="${k}" aria-label="Colour ${k+1}" style="background:var(--bm${k})"></button>`).join('')}</div></div><div class="btns">${cur?'<button class="danger" data-x="del">Remove</button>':''}<button data-x="no">Cancel</button><button class="main" data-x="ok">Save</button></div>`;
+  P.innerHTML=`<div class="psec"><div class="pcap">${cur?'Bookmark name':'Name this bookmark'}</div><input maxlength="18" enterkeyhint="done" value="${esc(cur?cur.name:'Page '+(i+1))}"></div><div class="psec"><div class="pcap">Colour</div><div class="sws">${[0,1,2,3,4,5].map(k=>`<button data-c="${k}" aria-label="Colour ${k+1}" style="background:var(--bm${k})"></button>`).join('')}</div></div><div class="btns">${cur?'<button class="danger" data-x="del">Remove</button>':''}<button data-x="no">Cancel</button><button class="main" data-x="ok">Save</button></div>`;
   document.body.appendChild(P);const I=P.querySelector('input');const sw=()=>P.querySelectorAll('.sws button').forEach(b=>b.classList.toggle('on',+b.dataset.c===c));sw();
   const r=btn.getBoundingClientRect(),pw=P.offsetWidth,ph=P.offsetHeight;P.style.left=clamp(r.right-pw,8,innerWidth-pw-8)+'px';P.style.top=(r.top-ph-8>8?r.top-ph-8:Math.min(r.bottom+8,innerHeight-ph-8))+'px';
   const close=()=>{P.remove();document.removeEventListener('pointerdown',out,true)},out=ev=>{if(!P.contains(ev.target))close()};setTimeout(()=>document.addEventListener('pointerdown',out,true),0);
