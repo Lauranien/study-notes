@@ -1032,6 +1032,7 @@ pages.addEventListener('pointerdown',e=>{
  const sh=e.target.closest('.sheet');ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.pointerType});
  if(e.target.closest('.pfoot'))return;
  if(e.target.closest('.bmtab')){BM.down(e);return}
+ if(e.pointerType==='touch')BM.arm(e);
  if(e.pointerType==='pen'&&!S.penSeen){S.penSeen=true;if(!ls.get('penAsked',false)){ls.set('penAsked',true);setPenOnly(true);toast('Pen detected: fingers now scroll and only the pen draws. Tap “Pen only” to change this.')}}
  const touches=[...ptrs.values()].filter(p=>p.t==='touch');
  if(e.pointerType==='touch'&&touches.length>=2){if(S.drawing&&S.drawing.touch){cancelDraw()}startPinch();e.preventDefault();return}
@@ -1366,7 +1367,7 @@ function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,
    nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page shows the whole set
    (in page order), tucked behind its right edge in the desk margin, so the tabs move and zoom with the pages.
    Pen/mouse near the edge: a wave pushes out the tabs near the pointer and fades their names in. Click: jump.
-   Fingers: touch the tabs, slide left onto the page, move up/down to pick, let go to jump; letting go over the tabs cancels. */
+   Tabs are hidden until the pointer nears the edge. Fingers: hold still on the page's right edge ~0.5 s, slide left onto the page, move up/down to pick, let go to jump; letting go over the tabs cancels. */
 const BM={act:null,raf:0,
  list(){const nb=S.nbs[S.cur];if(!nb||!nb.bm)return[];const ix=new Map(nb.pages.map((p,i)=>[p.id,i]));return nb.bm.filter(b=>ix.has(b.pid)).map(b=>({...b,i:ix.get(b.pid)})).sort((a,b)=>a.i-b.i)},
  // tab size and spacing in screen px for a sheet of W x H
@@ -1385,7 +1386,7 @@ const BM={act:null,raf:0,
  rest(z,t){return Math.min(t.classList.contains('own')?18:13,z._room)},
  // put each tab at its current stick-out; returns true while any tab is still moving
  paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,180),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
-  [...z.children].forEach((t,k)=>{const rest=BM.rest(z,t);let tgt=rest;t.classList.toggle('pick',!!(r&&r.drag&&!r.cancel&&r.sel===t));
+  [...z.children].forEach((t,k)=>{const rest=BM.rest(z,t);let tgt=r?rest:0;t.classList.toggle('pick',!!(r&&r.drag&&!r.cancel&&r.sel===t));
    if(r){const cy=zr.top+(g.top+k*g.gap+g.h/2)*sc,sig=Math.max(g.gap*1.25*sc,26);tgt=rest+(max-rest)*r.k*Math.exp(-(((cy-r.y)/sig)**2))}
    const o=t._o==null?tgt:t._o+(tgt-t._o)*.28,done=Math.abs(tgt-o)<.4,v=done?tgt:o;t._o=v;if(!done)moving=true;
    t.style.transform=`translateX(${(v-240).toFixed(1)}px)`;const sp=t.firstChild;sp.style.transform=`translateX(${(240-v).toFixed(1)}px)`;sp.style.width=v.toFixed(1)+'px';sp.style.opacity=clamp((v-rest-8)/50,0,1).toFixed(2)});
@@ -1395,24 +1396,34 @@ const BM={act:null,raf:0,
  // the page section at screen height y
  secAt(y){for(const sec of pages.children){const r=sec.getBoundingClientRect();if(y<r.bottom+11)return y>=r.top-11?sec:null}return null},
  hover(e){if(!S.cur||e.pointerType==='touch'||BM.act&&BM.act.drag)return;
-  // only once the pointer is past the page's right edge, beside the tabs
+  // near the page's right edge the tabs slide out to their peek; past the edge, the ones by the pointer wave out further
   let a=null;if(!e.buttons&&!S.drawing&&!gesture){const sec=BM.secAt(e.clientY),z=sec&&sec.querySelector(':scope>.bmz');
-   if(z){const sr=sec.firstChild.getBoundingClientRect(),d=e.clientX-sr.right;if(d>=0&&d<=z._room+40&&e.clientY>=sr.top-11&&e.clientY<=sr.bottom+11)a={z,y:e.clientY,x:e.clientX,k:1}}}
+   if(z){const sr=sec.firstChild.getBoundingClientRect(),d=e.clientX-sr.right;if(d>=-60&&d<=z._room+40&&e.clientY>=sr.top-11&&e.clientY<=sr.bottom+11)a={z,y:e.clientY,x:e.clientX,k:d>=0?1:0}}}
   if(a||BM.act){BM.act=a;BM.kick()}},
  // the label above the finger while picking a tab
  tip(){const T=BM.tipEl||(BM.tipEl=Object.assign(document.createElement('div'),{id:'bmTip'}));if(!T.isConnected)document.body.appendChild(T);const a=BM.act;
   const b=a&&a.drag&&BM.list().find(x=>x.pid===a.sel.dataset.pid);if(!b){T.classList.remove('show');return}
-  T.innerHTML=a.cancel?'<b>Release to cancel</b>':`<i style="background:var(--bm${(+b.c||0)%6})"></i><b>${esc(b.name)}</b><small>p. ${b.i+1}</small>`;T.classList.add('show');
+  T.innerHTML=a.cancel?(a.out?'<b>Release to cancel</b>':'<b>Slide left to pick</b>'):`<i style="background:var(--bm${(+b.c||0)%6})"></i><b>${esc(b.name)}</b><small>p. ${b.i+1}</small>`;T.classList.add('show');
   const w=T.offsetWidth;T.style.right='auto';T.style.left=clamp(a.x-w/2,8,innerWidth-w-8)+'px';T.style.top=clamp(a.fy-84,8,innerHeight-50)+'px'},
  jump(pid){const nb=S.nbs[S.cur];const i=nb?nb.pages.findIndex(p=>p.id===pid):-1;if(i>=0)goPage(i+1)},
  down(e){const t=e.target.closest('.bmtab'),z=t.parentNode;e.preventDefault();cancelAnimationFrame(startPan.raf);pages.setPointerCapture?.(e.pointerId);
   if(e.pointerType!=='touch'){gesture={ids:[e.pointerId],move(){},end(ev){if(ev.type!=='pointercancel')BM.jump(t.dataset.pid)}};return}// pen or mouse: a click jumps
-  // finger: slide left onto the page, then up/down picks (each tab gets a fixed slice of travel from where you started,
-  // ~40% of the screen height for the whole set); letting go back over the tabs cancels
-  const tabs=[...z.children],i0=tabs.indexOf(t),step=clamp(innerHeight*.4/tabs.length,26,60),y0=e.clientY,a={z,drag:true,k:0,x:0,y:0,fy:0,sel:t,cancel:true};
-  const upd=(x,y)=>{a.sel=tabs[clamp(i0+Math.round((y-y0)/step),0,tabs.length-1)];a.x=x;a.fy=y;a.cancel=x>=z.getBoundingClientRect().left-6;a.k=a.cancel?0:1;const r=a.sel.getBoundingClientRect();a.y=(r.top+r.bottom)/2};
-  upd(e.clientX,e.clientY);BM.act=a;BM.kick();
-  gesture={ids:[e.pointerId],move(ev){upd(ev.clientX,ev.clientY);BM.kick()},end(ev){const sel=a.sel,c=a.cancel;BM.act=null;BM.kick();if(ev.type!=='pointercancel'&&!c)BM.jump(sel.dataset.pid)}}},
+  BM.pick(z,e.pointerId,e.clientX,e.clientY,t,z.getBoundingClientRect().left-6)},
+ // finger: slide left onto the page, then up/down picks (each tab gets a fixed slice of travel from where you started,
+ // ~40% of the screen height for the whole set); letting go back over the edge strip / tabs (x >= cx) cancels
+ pick(z,id,x0,y0,t,cx){pages.setPointerCapture?.(id);const tabs=[...z.children];t=t||tabs.reduce((b,u)=>{const r=u.getBoundingClientRect(),d=Math.abs((r.top+r.bottom)/2-y0);return d<b[1]?[u,d]:b},[tabs[0],1e9])[0];
+  const i0=tabs.indexOf(t),step=clamp(innerHeight*.4/tabs.length,26,60),a={z,drag:true,k:0,x:0,y:0,fy:0,sel:t,cancel:true};
+  const upd=(x,y)=>{a.sel=tabs[clamp(i0+Math.round((y-y0)/step),0,tabs.length-1)];a.x=x;a.fy=y;a.cancel=x>=cx;if(!a.cancel)a.out=true;a.k=a.cancel?0:1;const r=a.sel.getBoundingClientRect();a.y=(r.top+r.bottom)/2};
+  upd(x0,y0);BM.act=a;BM.kick();
+  gesture={ids:[id],move(ev){upd(ev.clientX,ev.clientY);BM.kick()},end(ev){const sel=a.sel,c=a.cancel;BM.act=null;BM.kick();if(ev.type!=='pointercancel'&&!c)BM.jump(sel.dataset.pid)}}},
+ // fingers: the tabs are hidden, so a still finger held ~0.5 s on the page's right edge strip brings them out for picking.
+ // The normal touch action (scroll, or drawing) starts as usual and is taken over only when the hold completes.
+ hold:null,
+ arm(e){BM.disarm();const sec=BM.secAt(e.clientY),z=sec&&sec.querySelector(':scope>.bmz');if(!z||!z.children.length)return;
+  const sr=sec.firstChild.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<sr.right-30||x>sr.right+z._room+2||y<sr.top||y>sr.bottom)return;
+  const id=e.pointerId;BM.hold={id,x,y,t:setTimeout(()=>{BM.hold=null;const touches=[...ptrs.values()].filter(p=>p.t==='touch');if(!ptrs.has(id)||touches.length!==1||gesture&&!gesture.ids.includes(id))return;
+   if(S.drawing&&S.drawing.id===id)cancelDraw();cancelAnimationFrame(startPan.raf);navigator.vibrate?.(10);BM.pick(z,id,x,y,null,sr.right-30)},500)}},
+ disarm(){if(BM.hold){clearTimeout(BM.hold.t);BM.hold=null}},
  // the name and colour box by the page's Bookmark button
  edit(btn,pid){const nb=S.nbs[S.cur];if(!nb)return;closeMenu();document.getElementById('bmPop')?.remove();nb.bm=nb.bm||[];
   const cur=nb.bm.find(b=>b.pid===pid),i=nb.pages.findIndex(p=>p.id===pid);let c=cur?+cur.c||0:(nb.bm.length?((+nb.bm.at(-1).c||0)+1)%6:0);
@@ -1426,6 +1437,8 @@ const BM={act:null,raf:0,
    if(b.dataset.x==='ok')save();else if(b.dataset.x==='del'){nb.bm=nb.bm.filter(x=>x!==cur);saveNb(nb);close();BM.render()}else close()};
   I.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();save()}else if(ev.key==='Escape')close()};setTimeout(()=>{I.focus();I.select()},30)}};
 scroller.addEventListener('pointermove',BM.hover,{passive:true});
+pages.addEventListener('pointermove',e=>{const h=BM.hold;if(h&&h.id===e.pointerId&&Math.hypot(e.clientX-h.x,e.clientY-h.y)>8)BM.disarm()});
+for(const k of ['pointerup','pointercancel'])pages.addEventListener(k,e=>{if(BM.hold&&BM.hold.id===e.pointerId)BM.disarm()});
 scroller.addEventListener('pointerleave',e=>{if(BM.act&&!BM.act.drag){BM.act=null;BM.kick()}});
 scroller.addEventListener('scroll',()=>{if(BM.act&&!BM.act.drag){BM.act=null;BM.kick()}},{passive:true});
 /* BOOKMARKS end */
