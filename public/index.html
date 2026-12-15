@@ -935,7 +935,7 @@ const baseW=()=>Math.min($('#scroller').clientWidth-32,880);
 const sheetSize=p=>{const W=Math.round(baseW()*S.zoom);return[W,Math.round(W*p.h/p.w)]};
 function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const sig=JSON.stringify(nb.pages);if(!force&&sig===pageSig){BM.render();return}pageSig=sig;
  io.disconnect();mounted.clear();
- $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="bm" title="Bookmark this page" aria-label="Bookmark">${svg('bm')}<span class="hide-s">Bookmark</span></button><button data-a="menu" title="Page options" aria-label="Page options">${svg('more')}<span class="hide-s">Page options</span></button></div></section>`).join('');
+ $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="bm" aria-label="Bookmark">${svg('bm')}</button><button data-a="menu" aria-label="Page options">${svg('more')}</button></div></section>`).join('');
  layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);updatePg()}
 function layout(){return mTimed('layout',layout0)}
 function layout0(){const nb=S.nbs[S.cur];if(!nb)return;updateCursor();$('#zoomv').textContent=Math.round(S.zoom*100)+'%';
@@ -1383,7 +1383,7 @@ const BM={act:null,raf:0,
     const key=sig+'|'+W+'|'+H+'|'+sec.dataset.id;if(z._key!==key){z._key=key;
      z.innerHTML=L.map((b,k)=>`<div class="bmtab${b.pid===sec.dataset.id?' own':''}" data-pid="${esc(b.pid)}" title="${esc(b.name)}" style="top:${(g.top+k*g.gap).toFixed(1)}px;height:${g.h.toFixed(1)}px;font-size:${clamp(g.h*.4,11,15).toFixed(1)}px;background:var(--bm${(+b.c||0)%6})"><span>${esc(b.name)}</span></div>`).join('');
      for(const t of z.children){t._o=null}BM.paint(z,null)}}
-   const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.title=has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page'}}},
+   const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.setAttribute('aria-label',has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page')}}},
  rest(z,t){return Math.min(t.classList.contains('own')?18:13,z._room)},
  // put each tab at its current stick-out; returns true while any tab is still moving
  paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,180),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
