@@ -99,6 +99,20 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .pfoot button{height:40px;min-width:40px;padding:0 8px;display:flex;align-items:center;gap:4px}
 .pfoot svg{width:19px;height:19px}
 .pfoot button:hover,.tb:hover{background:#8881}
+/* BOOKMARKS: sticky-note tabs behind the right edge of every page */
+:root{--bm0:light-dark(#ffe27a,#c9ad4e);--bm1:light-dark(#ffb3c1,#c7808f);--bm2:light-dark(#a9d4ff,#7ea3c9);--bm3:light-dark(#b6e3a1,#88ad78);--bm4:light-dark(#ffc98a,#c99a5f);--bm5:light-dark(#d6c1ff,#a493cc)}
+.page{position:relative}
+.bmz{position:absolute;top:0;left:100%;overflow:hidden;pointer-events:none}
+.bmtab{position:absolute;left:0;width:240px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;cursor:pointer;border-radius:0 7px 7px 0;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;color:#1c170d;font-weight:600;box-shadow:0 1px 2px #0003,inset 0 -2px 0 #0000000f;will-change:transform}
+.bmtab.own{box-shadow:0 1px 2px #0003,inset 0 0 0 1.5px #0005}
+.bmtab span{display:block;flex:none;white-space:nowrap;overflow:hidden;padding:0 4px 0 9px;will-change:transform,opacity;opacity:0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0000)}
+.pfoot button.bmon{color:var(--hot)}.pfoot button.bmon svg{fill:currentColor}
+#bmTip{position:fixed;z-index:115;background:var(--bar);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:600;font-size:15px;box-shadow:0 8px 24px -6px #0006;white-space:nowrap;display:none;align-items:center;gap:8px;pointer-events:none;max-width:70vw}
+#bmTip.show{display:flex}#bmTip i{width:12px;height:12px;border-radius:3px;flex:none}#bmTip b{overflow:hidden;text-overflow:ellipsis}#bmTip small{color:var(--mute);font-weight:500;font-size:13px}
+#bmPop{width:290px}#bmPop input{font:inherit;font-size:16px;height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--desk);color:var(--ink)}
+#bmPop .sws{display:flex;gap:8px;padding:2px 2px 4px}#bmPop .sws button{width:30px;height:30px;border-radius:7px;box-shadow:inset 0 0 0 1px #0002}#bmPop .sws button.on{outline:2px solid var(--ink);outline-offset:2px}
+#bmPop .btns{display:flex;gap:6px;justify-content:flex-end}#bmPop .btns button{height:40px;padding:0 14px;font-weight:600;font-size:15px}#bmPop .btns .main{background:var(--acc);color:var(--accInk)}#bmPop .btns .danger{color:var(--danger);margin-right:auto;padding-left:6px}
+/* BOOKMARKS end */
 #empty{max-width:560px;margin:10vh auto 0;padding:32px;text-align:left}
 #empty h2{font-size:36px;line-height:1.05;margin:0 0 12px;text-wrap:balance}
 #empty p{color:var(--mute);margin:0 0 22px;font-size:17px}
@@ -405,7 +419,7 @@ const IC={lup:'<path d="M12 19V6M6 11l6-6 6 6"/>',ldown:'<path d="M12 5v13M6 13l
  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 4-.9"/>',
  shape:'<rect x="3" y="11" width="9" height="9" rx="1"/><circle cx="16.5" cy="8" r="4.5"/>',line:'<path d="M5 19L19 5"/>',arrow:'<path d="M5 19L19 5M10 5h9v9"/>',rect:'<rect x="4" y="6" width="16" height="12" rx="1"/>',ellipse:'<ellipse cx="12" cy="12" rx="9" ry="6.5"/>',
  laser:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',ldot:'<circle cx="12" cy="12" r="4.5" fill="currentColor"/>',ltrail:'<path d="M3 19c4 0 5-9 9-9 3 0 4 4 7 4"/><circle cx="19" cy="14" r="2.5" fill="currentColor"/>',
- plus:'<path d="M12 5v14M5 12h14"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
+ plus:'<path d="M12 5v14M5 12h14"/>',bm:'<path d="M6 4h12v17l-6-4.5L6 21z"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
 const svg=n=>'<svg viewBox="0 0 24 24">'+IC[n]+'</svg>';
 const TOOLS=[['pen','Pen (P)'],['hl','Highlighter (H)'],['shape','Shapes (S)'],['eraser','Eraser (E)'],['lasso','Lasso: select and move (L)'],['laser','Laser pointer (K)'],['text','Text box (T)'],['sticker','Stickers (G)'],['hand','Move around (Space)']];
 const COLORS={pen:['#18191d','#1f4fd6','#d7263d','#16885a','#7b3fe4'],hl:['#ffd93b','#7ef0a0','#ff9bd6','#8fd3ff','#ffb35c'],text:['#18191d','#1f4fd6','#d7263d','#16885a','#7b3fe4'],shape:['#18191d','#1f4fd6','#d7263d','#16885a','#7b3fe4'],laser:['#ff2d2d','#22c55e','#3b82f6','#f59e0b','#d946ef']};
@@ -515,6 +529,7 @@ function makeDrive(){
   if(dk==='stklib')return {...rem,items:mergeList(base&&base.items,loc.items,rem.items),updated:Math.max(loc.updated||0,rem.updated||0)};
   const newer=(loc.updated||0)>=(rem.updated||0)?loc:rem,binOf=d=>(d&&d.bin||[]).map(b=>({...b,id:b.page.id}));
   const m={...newer,pages:mergeList(base&&base.pages,loc.pages,rem.pages),bin:mergeList(binOf(base),binOf(loc),binOf(rem)).map(({id,...b})=>b),updated:Math.max(loc.updated||0,rem.updated||0)};
+  const bm=mergeList(base&&base.bm,loc.bm,rem.bm);if(bm.length)m.bm=bm;else delete m.bm;// bookmarks: merged like pages
   if(!m.bin.length)delete m.bin;const onPage=new Set(m.pages.map(p=>p.id));if(m.bin)m.bin=m.bin.filter(b=>!onPage.has(b.page.id));return m}
 
  const idsOf=(dk,v)=>!v?[]:dk.startsWith('ink_')?[...(v.s||[]),...(v.t||[]),...(v.g||[])].map(x=>x.id):dk==='stklib'?(v.items||[]).map(x=>x.id):(v.pages||[]).map(p=>p.id);
@@ -918,13 +933,14 @@ function onNbs(list){const seen=new Set(),seenF=new Set();
  renderTrashBtn();if($('#panel').dataset.kind==='trash')renderTrash()}
 const baseW=()=>Math.min($('#scroller').clientWidth-32,880);
 const sheetSize=p=>{const W=Math.round(baseW()*S.zoom);return[W,Math.round(W*p.h/p.w)]};
-function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const sig=JSON.stringify(nb.pages);if(!force&&sig===pageSig)return;pageSig=sig;
+function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const sig=JSON.stringify(nb.pages);if(!force&&sig===pageSig){BM.render();return}pageSig=sig;
  io.disconnect();mounted.clear();
- $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="menu" title="Page options" aria-label="Page options">${svg('more')}<span class="hide-s">Page options</span></button></div></section>`).join('');
+ $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="bm" title="Bookmark this page" aria-label="Bookmark">${svg('bm')}<span class="hide-s">Bookmark</span></button><button data-a="menu" title="Page options" aria-label="Page options">${svg('more')}<span class="hide-s">Page options</span></button></div></section>`).join('');
  layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);updatePg()}
 function layout(){return mTimed('layout',layout0)}
 function layout0(){const nb=S.nbs[S.cur];if(!nb)return;updateCursor();$('#zoomv').textContent=Math.round(S.zoom*100)+'%';
  for(const sec of $('#pages').children){const p=nb.pages.find(x=>x.id===sec.dataset.id);if(!p)continue;const [W,H]=sheetSize(p);const sh=sec.firstChild;sh.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',(W/1000)+'px');sec.style.width=W+'px'}
+ BM.render();
  for(const pid of mounted){const sh=sheetOf(pid);if(sh){sizeInk(pid);drawInk(pid);renderTexts(pid);renderStks(pid)}}
  clearTimeout(layout.t);layout.t=setTimeout(()=>{for(const pid of mounted){const p=pageById(pid);if(p&&p.type==='pdf')renderPdf(p)}},300)}
 const pageById=pid=>S.nbs[S.cur]?.pages.find(p=>p.id===pid);
@@ -1015,6 +1031,7 @@ const pages=$('#pages'),scroller=$('#scroller');
 pages.addEventListener('pointerdown',e=>{
  const sh=e.target.closest('.sheet');ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.pointerType});
  if(e.target.closest('.pfoot'))return;
+ if(e.target.closest('.bmtab')){BM.down(e);return}
  if(e.pointerType==='pen'&&!S.penSeen){S.penSeen=true;if(!ls.get('penAsked',false)){ls.set('penAsked',true);setPenOnly(true);toast('Pen detected: fingers now scroll and only the pen draws. Tap “Pen only” to change this.')}}
  const touches=[...ptrs.values()].filter(p=>p.t==='touch');
  if(e.pointerType==='touch'&&touches.length>=2){if(S.drawing&&S.drawing.touch){cancelDraw()}startPinch();e.preventDefault();return}
@@ -1034,7 +1051,7 @@ pages.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(p){p.p
  if(gesture){gesture.move(e);return}if(S.drawing&&S.drawing.id===e.pointerId)moveDraw(e)});
 const endPtr=e=>{ptrs.delete(e.pointerId);if(gesture&&gesture.ids.includes(e.pointerId)){gesture.end(e);gesture=null}else if(S.drawing&&S.drawing.id===e.pointerId){e.type==='pointercancel'&&S.drawing.touch?cancelDraw():endDraw(e)}};
 pages.addEventListener('pointerup',endPtr);pages.addEventListener('pointercancel',endPtr);
-pages.addEventListener('touchstart',e=>{if(e.target.closest('.sheet')&&!e.target.closest('.tx,.stkbar'))e.preventDefault()},{passive:false});
+pages.addEventListener('touchstart',e=>{if(e.target.closest('.bmtab')){e.preventDefault();return}if(e.target.closest('.sheet')&&!e.target.closest('.tx,.stkbar'))e.preventDefault()},{passive:false});
 pages.addEventListener('touchmove',e=>{if(e.target.closest('.sheet')&&!e.target.closest('.tx'))e.preventDefault()},{passive:false});
 pages.addEventListener('contextmenu',e=>{if(e.target.closest('.sheet'))e.preventDefault()});
 
@@ -1345,6 +1362,72 @@ function curPage(){const secs=$('#pages').children,sr=scroller.getBoundingClient
 function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();if(!updatePg.t||Date.now()-updatePg.t>800){updatePg.t=Date.now();ls.set('pos',{nb:S.cur,i:ci})}else{clearTimeout(updatePg.tt);updatePg.tt=setTimeout(()=>ls.set('pos',{nb:S.cur,i:curPage()}),900)}$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
 scroller.addEventListener('scroll',()=>{if(!updatePg.raf)updatePg.raf=requestAnimationFrame(()=>{updatePg.raf=0;updatePg()})},{passive:true});
 function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);const sec=$('#pages').children[n-1];if(sec)scroller.scrollTop+=sec.getBoundingClientRect().top-scroller.getBoundingClientRect().top-12;$('#pgIn').value=n}
+/* ---------- BOOKMARKS: sticky-note tabs on the right edge of every page ----------
+   nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page shows the whole set
+   (in page order), tucked behind its right edge in the desk margin, so the tabs move and zoom with the pages.
+   Pen/mouse near the edge: a wave pushes out the tabs near the pointer and fades their names in. Click: jump.
+   Fingers: touch and hold (or slide), move up/down to pick, let go to jump. */
+const BM={act:null,raf:0,
+ list(){const nb=S.nbs[S.cur];if(!nb||!nb.bm)return[];const ix=new Map(nb.pages.map((p,i)=>[p.id,i]));return nb.bm.filter(b=>ix.has(b.pid)).map(b=>({...b,i:ix.get(b.pid)})).sort((a,b)=>a.i-b.i)},
+ // tab size and spacing in screen px for a sheet of W x H
+ geo(W,H,n){const u=W/1000;let h=clamp(46*u,20,40),gap=h+Math.max(5,9*u);const top=Math.max(14,46*u),room=H-top-20;if(n*gap>room){gap=Math.max(8,room/n);h=Math.min(h,Math.max(6,gap-3))}return{h,gap,top}},
+ render(){const nb=S.nbs[S.cur];if(!nb)return;const L=BM.list(),sig=JSON.stringify(L)+'|'+scroller.clientWidth,mine=new Map(L.map(b=>[b.pid,b]));
+  for(const sec of pages.children){const sh=sec.firstChild;if(!sh)continue;const W=parseFloat(sh.style.width)||0,H=parseFloat(sh.style.height)||0;
+   let z=sec.querySelector(':scope>.bmz');if(!L.length){z&&z.remove();}
+   else{if(!z){z=document.createElement('div');z.className='bmz';sec.appendChild(z)}
+    // the desk space to the right of the page (never wider than what is free, so the tabs add no sideways scrolling)
+    const room=Math.max(10,Math.floor((scroller.clientWidth-W)/2)-2);const g=BM.geo(W,H,L.length);
+    z.style.width=room+'px';z.style.height=H+'px';z._room=room;z._g=g;
+    const key=sig+'|'+W+'|'+H+'|'+sec.dataset.id;if(z._key!==key){z._key=key;
+     z.innerHTML=L.map((b,k)=>`<div class="bmtab${b.pid===sec.dataset.id?' own':''}" data-pid="${esc(b.pid)}" title="${esc(b.name)}" style="top:${(g.top+k*g.gap).toFixed(1)}px;height:${g.h.toFixed(1)}px;font-size:${clamp(g.h*.4,11,15).toFixed(1)}px;background:var(--bm${(+b.c||0)%6})"><span>${esc(b.name)}</span></div>`).join('');
+     for(const t of z.children){t._o=null}BM.paint(z,null)}}
+   const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.title=has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page'}}},
+ rest(z,t){return Math.min(t.classList.contains('own')?18:13,z._room)},
+ // put each tab at its current stick-out; returns true while any tab is still moving
+ paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,220),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
+  [...z.children].forEach((t,k)=>{const rest=BM.rest(z,t);let tgt=rest;
+   if(r){const cy=zr.top+(g.top+k*g.gap+g.h/2)*sc,sig=Math.max(g.gap*1.25*sc,26);tgt=rest+(max-rest)*r.k*Math.exp(-(((cy-r.y)/sig)**2))}
+   const o=t._o==null?tgt:t._o+(tgt-t._o)*.28,done=Math.abs(tgt-o)<.4,v=done?tgt:o;t._o=v;if(!done)moving=true;
+   t.style.transform=`translateX(${(v-240).toFixed(1)}px)`;const sp=t.firstChild;sp.style.transform=`translateX(${(240-v).toFixed(1)}px)`;sp.style.width=v.toFixed(1)+'px';sp.style.opacity=clamp((v-rest-8)/50,0,1).toFixed(2)});
+  return moving},
+ tick(){BM.raf=0;let moving=false;for(const z of pages.querySelectorAll('.bmz'))if(BM.paint(z,BM.act))moving=true;BM.tip();if(moving||BM.act&&BM.act.drag)BM.raf=requestAnimationFrame(BM.tick)},
+ kick(){if(!BM.raf)BM.raf=requestAnimationFrame(BM.tick)},
+ // the page section at screen height y
+ secAt(y){for(const sec of pages.children){const r=sec.getBoundingClientRect();if(y<r.bottom+11)return y>=r.top-11?sec:null}return null},
+ hover(e){if(!S.cur||e.pointerType==='touch'||BM.act&&BM.act.drag)return;
+  let a=null;if(!e.buttons&&!S.drawing&&!gesture){const sec=BM.secAt(e.clientY),z=sec&&sec.querySelector(':scope>.bmz');
+   if(z){const sr=sec.firstChild.getBoundingClientRect(),d=e.clientX-sr.right,k=d<-48?0:d<0?1+d/48:d<=z._room+40?1:0;if(k>0&&e.clientY>=sr.top-11&&e.clientY<=sr.bottom+11)a={z,y:e.clientY,x:e.clientX,k}}}
+  if(a||BM.act){BM.act=a;BM.kick()}},
+ // the tab nearest to screen height y on wrapper z
+ pick(z,y){let best=null,bd=1e9;for(const t of z.children){const r=t.getBoundingClientRect(),d=Math.abs((r.top+r.bottom)/2-y);if(d<bd){bd=d;best=t}}return best},
+ tip(){const T=BM.tipEl||(BM.tipEl=Object.assign(document.createElement('div'),{id:'bmTip'}));if(!T.isConnected)document.body.appendChild(T);const a=BM.act;
+  let t=null;if(a&&a.k>.6){t=BM.pick(a.z,a.y);if(t&&!a.drag){const sp=t.firstChild;if(sp.scrollWidth<=sp.clientWidth+1||Math.abs(t.getBoundingClientRect().top+t.offsetHeight/2-a.y)>40)t=null}}
+  if(!t){T.classList.remove('show');return}
+  const b=BM.list().find(x=>x.pid===t.dataset.pid);if(!b){T.classList.remove('show');return}
+  T.innerHTML=`<i style="background:var(--bm${(+b.c||0)%6})"></i><b>${esc(b.name)}</b><small>p. ${b.i+1}</small>`;T.classList.add('show');
+  const x=a.drag?a.x-34:a.z.getBoundingClientRect().left-10;T.style.left='auto';T.style.right=Math.max(8,innerWidth-x)+'px';T.style.top=clamp(a.y-(a.drag?64:20),8,innerHeight-50)+'px'},
+ jump(pid){const nb=S.nbs[S.cur];const i=nb?nb.pages.findIndex(p=>p.id===pid):-1;if(i>=0)goPage(i+1)},
+ down(e){const t=e.target.closest('.bmtab'),z=t.parentNode;e.preventDefault();cancelAnimationFrame(startPan.raf);pages.setPointerCapture?.(e.pointerId);
+  const x0=e.clientX,y0=e.clientY,a={z,y:y0,x:x0,k:1,drag:false};const go=()=>{a.drag=true;BM.act=a;BM.kick()};
+  const hold=setTimeout(go,e.pointerType==='touch'?260:400);if(e.pointerType!=='touch'){BM.act=a;BM.kick()}
+  gesture={ids:[e.pointerId],move(ev){a.x=ev.clientX;a.y=ev.clientY;if(!a.drag&&Math.hypot(a.x-x0,a.y-y0)>8){clearTimeout(hold);go()}if(a.drag){BM.act=a;BM.kick()}},
+   end(ev){clearTimeout(hold);const tt=a.drag?BM.pick(z,a.y):t;BM.act=null;BM.kick();if(ev.type!=='pointercancel'&&tt)BM.jump(tt.dataset.pid)}}},
+ // the name and colour box by the page's Bookmark button
+ edit(btn,pid){const nb=S.nbs[S.cur];if(!nb)return;closeMenu();document.getElementById('bmPop')?.remove();nb.bm=nb.bm||[];
+  const cur=nb.bm.find(b=>b.pid===pid),i=nb.pages.findIndex(p=>p.id===pid);let c=cur?+cur.c||0:(nb.bm.length?((+nb.bm.at(-1).c||0)+1)%6:0);
+  const P=document.createElement('div');P.className='pop';P.id='bmPop';
+  P.innerHTML=`<div class="psec"><div class="pcap">${cur?'Bookmark name':'Name this bookmark'}</div><input maxlength="60" enterkeyhint="done" value="${esc(cur?cur.name:'Page '+(i+1))}"></div><div class="psec"><div class="pcap">Colour</div><div class="sws">${[0,1,2,3,4,5].map(k=>`<button data-c="${k}" aria-label="Colour ${k+1}" style="background:var(--bm${k})"></button>`).join('')}</div></div><div class="btns">${cur?'<button class="danger" data-x="del">Remove</button>':''}<button data-x="no">Cancel</button><button class="main" data-x="ok">Save</button></div>`;
+  document.body.appendChild(P);const I=P.querySelector('input');const sw=()=>P.querySelectorAll('.sws button').forEach(b=>b.classList.toggle('on',+b.dataset.c===c));sw();
+  const r=btn.getBoundingClientRect(),pw=P.offsetWidth,ph=P.offsetHeight;P.style.left=clamp(r.right-pw,8,innerWidth-pw-8)+'px';P.style.top=(r.top-ph-8>8?r.top-ph-8:Math.min(r.bottom+8,innerHeight-ph-8))+'px';
+  const close=()=>{P.remove();document.removeEventListener('pointerdown',out,true)},out=ev=>{if(!P.contains(ev.target))close()};setTimeout(()=>document.addEventListener('pointerdown',out,true),0);
+  const save=()=>{const name=I.value.trim()||'Page '+(i+1);if(cur){cur.name=name;cur.c=c}else nb.bm.push({id:uid(),pid,name,c});saveNb(nb);close();BM.render()};
+  P.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.c!=null){c=+b.dataset.c;sw();I.focus();return}
+   if(b.dataset.x==='ok')save();else if(b.dataset.x==='del'){nb.bm=nb.bm.filter(x=>x!==cur);saveNb(nb);close();BM.render()}else close()};
+  I.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();save()}else if(ev.key==='Escape')close()};setTimeout(()=>{I.focus();I.select()},30)}};
+scroller.addEventListener('pointermove',BM.hover,{passive:true});
+scroller.addEventListener('pointerleave',e=>{if(BM.act&&!BM.act.drag){BM.act=null;BM.kick()}});
+scroller.addEventListener('scroll',()=>{if(BM.act&&!BM.act.drag){BM.act=null;BM.kick()}},{passive:true});
+/* BOOKMARKS end */
 $('#pgIn').addEventListener('keydown',e=>{if(e.key==='Enter'){goPage(+$('#pgIn').value);$('#pgIn').blur()}});
 $('#pgIn').addEventListener('focus',()=>setTimeout(()=>$('#pgIn').select(),0));
 $('#pgIn').addEventListener('blur',updatePg);
@@ -1376,6 +1459,7 @@ function toPage(anchor,pids,move,done){if(typeof pids==='string')pids=[pids];con
 pages.addEventListener('click',e=>{const b=e.target.closest('.pfoot button');if(!b)return;const pid=b.closest('.page').dataset.id,nb=S.nbs[S.cur],i=nb.pages.findIndex(p=>p.id===pid),p=nb.pages[i];if(!p)return;
  const hide=()=>{S.hidden.has(pid)?S.hidden.delete(pid):S.hidden.add(pid);pageSig='';renderPages()};
  if(b.dataset.a==='hide')return hide();
+ if(b.dataset.a==='bm')return BM.edit(b,pid);
  const paperMenu=where=>menu(b,[['Paper for the new page:',null],...PAPERS.map(([k,l])=>[l,()=>addPages([blankPage(k)],where)])]);
  const mv=j=>{[nb.pages[i],nb.pages[j]]=[nb.pages[j],nb.pages[i]];saveNb(nb);renderPages();sheetOf(pid)?.scrollIntoView({block:'nearest'})};
  menu(b,[['Add page above…',()=>paperMenu({before:pid})],['Add page below…',()=>paperMenu({after:pid})],
