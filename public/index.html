@@ -72,9 +72,15 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .sheet>canvas,.sheet>img,.sheet>.texts{position:absolute;inset:0;width:100%;height:100%}
 .sheet>img{object-fit:fill;pointer-events:none}
 .sheet .texts{pointer-events:none}
-.paper-lined{background-image:linear-gradient(90deg,#0000 calc(var(--u)*86),#f1c0c0 calc(var(--u)*86),#f1c0c0 calc(var(--u)*88),#0000 calc(var(--u)*88)),linear-gradient(#0000 calc(100% - max(1px,var(--u))),#cdd6ec 0);background-size:100% 100%,100% calc(var(--u)*32)}
-.paper-grid{background-image:linear-gradient(90deg,#0000 calc(100% - max(1px,var(--u))),#dfe4ef 0),linear-gradient(#0000 calc(100% - max(1px,var(--u))),#dfe4ef 0);background-size:calc(var(--u)*25) calc(var(--u)*25)}
-.paper-dots{background-image:radial-gradient(circle,#b4bccb calc(var(--u)*1.7),#0000 calc(var(--u)*2.2));background-size:calc(var(--u)*25) calc(var(--u)*25)}
+/* DARK PAGES DEMO: start. .dk = this page is shown dark. Only the paper and the PDF/photo layer are filtered; ink and text get lighter colours when drawn; stickers stay as they are. */
+.sheet.dk{background-color:#1a1a1a;--pm:#5a3333;--pl:#353d55;--pg:#2d323c;--pd:#4c5566}
+.sheet.dk>canvas.bg,.sheet.dk>img{filter:invert(.9) hue-rotate(180deg)}
+:root.dkp .sheet.pdf{background-color:#1a1a1a}
+.pfoot .dkinfo{color:var(--hot)}
+/* DARK PAGES DEMO: end */
+.paper-lined{background-image:linear-gradient(90deg,#0000 calc(var(--u)*86),var(--pm,#f1c0c0) calc(var(--u)*86),var(--pm,#f1c0c0) calc(var(--u)*88),#0000 calc(var(--u)*88)),linear-gradient(#0000 calc(100% - max(1px,var(--u))),var(--pl,#cdd6ec) 0);background-size:100% 100%,100% calc(var(--u)*32)}
+.paper-grid{background-image:linear-gradient(90deg,#0000 calc(100% - max(1px,var(--u))),var(--pg,#dfe4ef) 0),linear-gradient(#0000 calc(100% - max(1px,var(--u))),var(--pg,#dfe4ef) 0);background-size:calc(var(--u)*25) calc(var(--u)*25)}
+.paper-dots{background-image:radial-gradient(circle,var(--pd,#b4bccb) calc(var(--u)*1.7),#0000 calc(var(--u)*2.2));background-size:calc(var(--u)*25) calc(var(--u)*25)}
 .loading-bg::after{content:"Loading page…";position:absolute;inset:0;display:grid;place-items:center;color:#999;font-size:14px}
 .tbox{position:absolute;pointer-events:none}
 .tool-text .tbox{pointer-events:auto}
@@ -410,6 +416,38 @@ const S={nbs:{},cur:null,ink:{},tool:ls.get('tool','pen'),col:ls.get('col',{pen:
 S.col.laser=S.col.laser||'#ff2d2d';S.col.shape=S.col.shape||S.col.pen;if(S.sz.shape==null)S.sz.shape=S.sz.pen;if(S.sz.laser==null)S.sz.laser=1;
 S.fds={};// folders: {id,name,parent,created,updated,trashed?}; a notebook says which folder holds it in nb.folder
 if(!S.smoothBy){const o=ls.get('smooth',2);S.smoothBy={pen:o,hl:o}}if(S.smoothBy.laser==null)S.smoothBy.laser=2;
+/* ---------- DARK PAGES DEMO: start (remove this block and the lines marked DK to take it out) ----------
+   In the app's dark look, pages are shown dark. Nothing saved changes, and export always uses the real colours.
+   Paper and PDF/photo layer: CSS filter (GPU). Ink and text: lighter colours at draw time (DK.col / DK.hex).
+   PDF pages on Auto get a quick brightness check after rendering: mostly white pages turn dark, dark or colourful slides stay. */
+const DK={res:new Map(),cols:new Map(),
+ enabled:()=>ls.get('darkPages',true),showInfo:()=>ls.get('darkInfo',false),
+ active:()=>document.documentElement.classList.contains('dkp'),
+ auto(p){if(p.type==='blank')return true;if(p.type==='img')return false;const r=DK.res.get(p.asset+':'+p.n);return r?r.light:true},
+ on(p){if(!DK.active())return false;return p.dark==='on'?true:p.dark==='off'?false:DK.auto(p)},
+ autoText(p){if(p.type==='blank')return'dark';if(p.type==='img')return'photo stays as it is';const r=DK.res.get(p.asset+':'+p.n);return !r?'not checked yet':r.light?'light page → dark':'dark or colourful → as it is'},
+ info(p){if(!DK.showInfo()||!DK.active())return'';const o=p.dark==='on'?'always dark':p.dark==='off'?'never dark':null;
+  if(p.type!=='pdf')return' · '+(o||'auto: '+DK.autoText(p));const r=DK.res.get(p.asset+':'+p.n);
+  return' · '+(o?o+' (auto would say: ':'auto: ')+(r?`${r.white}% white, ${r.dark}% dark, ${r.colour}% colour → ${r.light?'dark':'as it is'}`:'not checked yet')+(o?')':'')},
+ // brightness check on a 64-px-wide copy of the rendered page
+ check(p,src){const key=p.asset+':'+p.n;if(DK.res.has(key))return;const w=64,h=Math.max(1,Math.round(64*src.height/src.width)),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let wh=0,dk=0,co=0,n=0;
+  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],l=.2126*r+.7152*g+.0722*b,ch=Math.max(r,g,b)-Math.min(r,g,b);n++;if(ch>60)co++;else if(l>200)wh++;else if(l<90)dk++}
+  const P=v=>Math.round(v*100/n);DK.res.set(key,{white:P(wh),dark:P(dk),colour:P(co),light:wh/n>=.6});DK.apply(p)},
+ // put a page's class in step and repaint its ink and text if it changed
+ apply(p){const sh=sheetOf(p.id);if(!sh)return;const on=DK.on(p),was=sh.classList.contains('dk');const inf=sh.parentNode.querySelector('.dkinfo');if(inf)inf.textContent=DK.info(p);
+  if(on===was)return;sh.classList.toggle('dk',on);if(mounted.has(p.id)){drawInk(p.id);renderTexts(p.id)}},
+ refresh(){const nb=S.nbs?.[S.cur];if(!nb||!$('#pages'))return;for(const p of nb.pages)DK.apply(p)},
+ is:c=>!!c.canvas?.parentNode?.classList?.contains('dk'),col(c,v){return DK.is(c)?DK.hex(v):v},
+ hlA:c=>DK.is(c)?.55:.38,// highlighter shows a bit stronger on a dark page
+ // black and greys → near-white; colours keep their hue and get a little lighter
+ hex(v){let r=DK.cols.get(v);if(r)return r;const m=/^#([0-9a-f]{6})$/i.exec(v||'');if(!m){DK.cols.set(v,v);return v}
+  const n=parseInt(m[1],16),R=(n>>16&255)/255,G=(n>>8&255)/255,B=(n&255)/255,mx=Math.max(R,G,B),mn=Math.min(R,G,B),l=(mx+mn)/2,dd=mx-mn,s=dd?dd/(1-Math.abs(2*l-1)):0;
+  let hu=0;if(dd)hu=mx===R?((G-B)/dd+6)%6:mx===G?(B-R)/dd+2:(R-G)/dd+4;hu*=60;
+  r=s<.18?`hsl(${Math.round(hu)} ${Math.round(s*100)}% ${Math.round((1-l*.9)*100)}%)`:`hsl(${Math.round(hu)} ${Math.round(s*100)}% ${Math.round(Math.min(.85,Math.max(l+.08,.62))*100)}%)`;
+  DK.cols.set(v,r);return r}};
+/* ---------- DARK PAGES DEMO: end ---------- */
+
 /* ---------- storage backends ---------- */
 let B=null;
 /* ---------- Google Drive sync (standalone app) ---------- */
@@ -775,7 +813,8 @@ $('#findBtnP').onclick=()=>openSearch();
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.tab==='trash')$('#trashBtn').click();else openSettings()});
 // settings
 function applyTheme(){const t=ls.get('theme','auto');if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
- const dark=t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches;document.querySelector('meta[name=theme-color]').content=dark?'#141311':'#e2dccf'}
+ const dark=t==='dark'||t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches;document.querySelector('meta[name=theme-color]').content=dark?'#141311':'#e2dccf';
+ document.documentElement.classList.toggle('dkp',dark&&DK.enabled());DK.refresh()}
 applyTheme();matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applyTheme);
 function openSettings(){openPanel('settings','<h3>Settings</h3>');renderSettings()}
 function renderSettings(){const t=ls.get('theme','auto'),body=$('#panel').querySelector('.pbody'),sy=$('#sync');
@@ -786,12 +825,17 @@ function renderSettings(){const t=ls.get('theme','auto'),body=$('#panel').queryS
  <div class="srow"><h4>Live stream</h4><p style="color:var(--mute);font-size:13.5px">“Go live” in a notebook’s ⋯ menu shows it on your other signed-in devices as you write.</p>
   <div class="seg"><button data-lv="1" class="${LIVE.enabled()?'on':''}">On</button><button data-lv="0" class="${LIVE.enabled()?'':'on'}">Off</button></div></div>
  <div class="srow"><h4>Testing</h4>
-  <div class="seg"><button data-mt="1" class="${M.on?'on':''}">Performance meter on</button><button data-mt="0" class="${M.on?'':'on'}">Off</button></div></div>
+  <div class="seg"><button data-mt="1" class="${M.on?'on':''}">Performance meter on</button><button data-mt="0" class="${M.on?'':'on'}">Off</button></div>
+  <p style="color:var(--mute);font-size:13.5px;margin-top:10px">Dark pages (demo): in the dark look, pages turn dark too. Each page’s “Page options” has its own Auto / Always / Never.</p>
+  <div class="seg"><button data-dk="1" class="${DK.enabled()?'on':''}">Dark pages on</button><button data-dk="0" class="${DK.enabled()?'':'on'}">Off</button></div>
+  <div class="seg" style="margin-top:6px"><button data-dki="1" class="${DK.showInfo()?'on':''}">Show the brightness check under pages</button><button data-dki="0" class="${DK.showInfo()?'':'on'}">Hide</button></div></div>
  <div class="srow"><h4>Backup</h4><p style="color:var(--mute);font-size:13.5px">A single file with all notebooks, drawings, PDFs and photos.</p><div class="btns"><button data-s="backup">Back up</button><button data-s="restore">Restore from a backup</button></div></div>`}
 $('#setBtn').onclick=openSettings;
 $('#panel').addEventListener('click',async e=>{if($('#panel').dataset.kind!=='settings')return;const th=e.target.closest('[data-th]');if(th){ls.set('theme',th.dataset.th);applyTheme();renderSettings();return}
  const mt=e.target.closest('[data-mt]');if(mt){setMeter(mt.dataset.mt==='1');renderSettings();return}
  const lv=e.target.closest('[data-lv]');if(lv){LIVE.setEnabled(lv.dataset.lv==='1');renderSettings();return}
+ const dk=e.target.closest('[data-dk]');if(dk){ls.set('darkPages',dk.dataset.dk==='1');applyTheme();renderSettings();return}
+ const dki=e.target.closest('[data-dki]');if(dki){ls.set('darkInfo',dki.dataset.dki==='1');DK.refresh();renderSettings();return}
  const b=e.target.closest('[data-s]');if(!b)return;const k=b.dataset.s;
  if(k==='in')B.signIn();else if(k==='now'){B.syncNow();toast('Syncing…')}else if(k==='folder')openDrive();else if(k==='out')signOut();
  else if(k==='backup'){closePanel();$('#backupBtn').click()}else if(k==='restore'){closePanel();$('#restoreBtn').click()}});
@@ -860,7 +904,7 @@ const baseW=()=>Math.min($('#scroller').clientWidth-32,880);
 const sheetSize=p=>{const W=Math.round(baseW()*S.zoom);return[W,Math.round(W*p.h/p.w)]};
 function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const sig=JSON.stringify(nb.pages);if(!force&&sig===pageSig)return;pageSig=sig;
  io.disconnect();mounted.clear();
- $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}</span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="menu" title="Page options" aria-label="Page options">${svg('more')}<span class="hide-s">Page options</span></button></div></section>`).join('');
+ $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="menu" title="Page options" aria-label="Page options">${svg('more')}<span class="hide-s">Page options</span></button></div></section>`).join('');
  layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);updatePg()}
 function layout(){return mTimed('layout',layout0)}
 function layout0(){const nb=S.nbs[S.cur];if(!nb)return;updateCursor();$('#zoomv').textContent=Math.round(S.zoom*100)+'%';
@@ -893,15 +937,16 @@ function renderPdf(p){pdfQ=pdfQ.then(async()=>{const sh=sheetOf(p.id),c=sh&&sh.q
  try{const doc=await getPdf(p.asset);const pg=await doc.getPage(p.n);const W=parseFloat(sh.style.width),H=parseFloat(sh.style.height),k=canvasK(W,H);
   const vp=pg.getViewport({scale:W*k/pg.getViewport({scale:1}).width});const off=document.createElement('canvas');off.width=Math.round(vp.width);off.height=Math.round(vp.height);
   await pg.render({canvasContext:off.getContext('2d'),viewport:vp}).promise;if(!mounted.has(p.id))return;
+  DK.check(p,off);
   c.width=off.width;c.height=off.height;c.getContext('2d').drawImage(off,0,0);off.width=0;sh.classList.remove('loading-bg')}
  catch(e){console.error(e);sh.classList.remove('loading-bg');toast('A PDF page could not be shown: '+e.message)}})}
 
 /* ---------- drawing ---------- */
 const wOf=(st,pr)=>st.w*(0.35+pr*1.3);
 function strokePath(c,st,k,dx=0,dy=0){const p=st.p,n=p.length/3,X=i=>(p[i*3]+dx)*k,Y=i=>(p[i*3+1]+dy)*k;
- c.strokeStyle=c.fillStyle=st.c;c.lineCap=c.lineJoin='round';if(!n)return;
- if(st.sh){c.globalAlpha=st.t==='hl'?.38:1;c.lineWidth=Math.max(.6,(st.t==='hl'?st.w:wOf(st,p[2]))*k);c.beginPath();c.moveTo(X(0),Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
- if(st.t==='hl'){c.globalAlpha=.38;c.lineWidth=st.w*k;c.beginPath();c.moveTo(X(0),Y(0));if(n===1)c.lineTo(X(0)+.01,Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
+ c.strokeStyle=c.fillStyle=DK.col(c,st.c);c.lineCap=c.lineJoin='round';if(!n)return;
+ if(st.sh){c.globalAlpha=st.t==='hl'?DK.hlA(c):1;c.lineWidth=Math.max(.6,(st.t==='hl'?st.w:wOf(st,p[2]))*k);c.beginPath();c.moveTo(X(0),Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
+ if(st.t==='hl'){c.globalAlpha=DK.hlA(c);c.lineWidth=st.w*k;c.beginPath();c.moveTo(X(0),Y(0));if(n===1)c.lineTo(X(0)+.01,Y(0));for(let i=1;i<n;i++)c.lineTo(X(i),Y(i));c.stroke();c.globalAlpha=1;return}
  if(n===1){c.beginPath();c.arc(X(0),Y(0),Math.max(.5,wOf(st,p[2])*k/2),0,7);c.fill();return}
  let px=X(0),py=Y(0),cw=-1;const q=w=>Math.round(Math.max(.6,w)*4)/4;
  for(let i=1;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2,w=q(wOf(st,p[i*3+2])*k);
@@ -909,7 +954,7 @@ function strokePath(c,st,k,dx=0,dy=0){const p=st.p,n=p.length/3,X=i=>(p[i*3]+dx)
  const w=q(wOf(st,p[(n-1)*3+2])*k);if(w!==cw){if(cw>=0)c.stroke();c.lineWidth=w;c.beginPath();c.moveTo(px,py)}c.lineTo(X(n-1),Y(n-1));c.stroke()}
 // live pen: draw only the pieces added since the last frame (the last half-piece follows on pen-up)
 function strokeMore(c,st,k,d){const p=st.p,n=p.length/3,X=i=>p[i*3]*k,Y=i=>p[i*3+1]*k;if(n<3)return;
- if(!d.nx){d.nx=1;d.px=X(0);d.py=Y(0)}c.strokeStyle=st.c;c.lineCap=c.lineJoin='round';
+ if(!d.nx){d.nx=1;d.px=X(0);d.py=Y(0)}c.strokeStyle=DK.col(c,st.c);c.lineCap=c.lineJoin='round';
  for(let i=d.nx;i<n-1;i++){const mx=(X(i)+X(i+1))/2,my=(Y(i)+Y(i+1))/2;c.lineWidth=Math.max(.6,wOf(st,p[i*3+2])*k);c.beginPath();c.moveTo(d.px,d.py);c.quadraticCurveTo(X(i),Y(i),mx,my);c.stroke();d.px=mx;d.py=my}d.nx=Math.max(d.nx,n-1)}
 function paintInk(c,strokes,k,sel,dx,dy){for(const pass of ['hl','pen'])for(const st of strokes)if((st.t==='hl')===(pass==='hl')){const m=sel&&sel.has(st.id);strokePath(c,st,k,m?dx:0,m?dy:0)}}
 // repaint only the part of the page inside box b (page units), optionally leaving out some strokes
@@ -1070,7 +1115,7 @@ function startMove(e){const sel=S.sel,sh=sheetOf(sel.pid),el=sh.querySelector('.
  // paint the selection once onto its own layer and take it off the page; while dragging only that layer moves
  let lay=null;if(box&&ic){lay=document.createElement('canvas');lay.className='live';lay.width=Math.ceil((box[2]-box[0])*k);lay.height=Math.ceil((box[3]-box[1])*k);
   lay.style.inset='auto';Object.assign(lay.style,{left:box[0]*u+'px',top:box[1]*u+'px',width:(box[2]-box[0])*u+'px',height:(box[3]-box[1])*u+'px',willChange:'transform'});
-  const lx=lay.getContext('2d');lx.translate(-box[0]*k,-box[1]*k);paintInk(lx,picked,k);sh.insertBefore(lay,sh.querySelector('.stks.up')||sh.querySelector('.texts'));drawInkRect(sel.pid,box,sel.ids)}
+  const lx=lay.getContext('2d');lx.translate(-box[0]*k,-box[1]*k);sh.insertBefore(lay,sh.querySelector('.stks.up')||sh.querySelector('.texts'));paintInk(lx,picked,k);drawInkRect(sel.pid,box,sel.ids)}
  gesture={ids:[e.pointerId],move(ev){const [x,y]=localPt(ev,r);dx=x-x0;dy=y-y0;el.style.transform=`translate(${dx*u}px,${dy*u}px)`;if(lay)lay.style.transform=`translate(${dx*u}px,${dy*u}px)`;
    for(const t of S.ink[sel.pid].t)if(sel.tids.has(t.id)){const tb=sh.querySelector(`.tbox[data-id="${CSS.escape(t.id)}"]`);if(tb)tb.style.transform=`translate(${dx*u}px,${dy*u}px)`}
    },
@@ -1085,7 +1130,7 @@ function renderTexts(pid){const sh=sheetOf(pid),L=sh&&sh.querySelector('.texts')
  for(const t of ink.t){let el=L.querySelector(`.tbox[data-id="${CSS.escape(t.id)}"]`);const keep=!!el;
   if(!el){el=document.createElement('div');el.className='tbox';el.dataset.id=t.id;el.innerHTML='<div class="grip" title="Drag to move"></div><div class="tx"></div>';const tx=el.lastChild;
    tx.contentEditable='plaintext-only';if(tx.contentEditable!=='plaintext-only')tx.contentEditable='true';tx.textContent=t.v;L.appendChild(el)}
-  Object.assign(el.style,{left:t.x*u+'px',top:t.y*u+'px',width:t.w*u+'px',color:t.c,fontSize:t.s*u+'px',transform:''});if(!keep)el.lastChild.textContent=t.v;
+  Object.assign(el.style,{left:t.x*u+'px',top:t.y*u+'px',width:t.w*u+'px',color:sh.classList.contains('dk')?DK.hex(t.c):t.c,fontSize:t.s*u+'px',transform:''});if(!keep)el.lastChild.textContent=t.v;
   el.style.display=S.hidden.has(pid)?'none':'';el.classList.toggle('picked',S.lastTx?.pid===pid&&S.lastTx.id===t.id)}}
 function addText(pid,x,y,before){const ink=S.ink[pid];const t={id:uid(),x:+x.toFixed(1),y:+(y-SIZES.text[S.sz.text]*.65).toFixed(1),w:Math.max(120,Math.min(520,990-x)),s:SIZES.text[S.sz.text],c:S.col.text,v:''};
  ink.t.push(t);renderTexts(pid);const tx=sheetOf(pid).querySelector(`.tbox[data-id="${CSS.escape(t.id)}"] .tx`);tx.dataset.new='1';tx._before=before;tx.focus()}
@@ -1304,6 +1349,7 @@ pages.addEventListener('click',e=>{const b=e.target.closest('.pfoot button');if(
   ['Duplicate page',()=>addPages([dupPage(p,nb.id)],{after:pid})],
   ...(p.type==='blank'?[['Change paper…',()=>menu(b,PAPERS.map(([k,l])=>[(p.paper===k?'✓ ':'')+l,()=>{p.paper=k;saveNb(nb);renderPages()}]))]]:[]),
   [S.hidden.has(pid)?'Show drawings':'Hide drawings',hide],
+  ...(DK.enabled()?[['Dark page…',()=>menu(b,[['When the app looks dark:',null],...[[undefined,'Auto ('+DK.autoText(p)+')'],['on','Always dark'],['off','Never dark (as it is)']].map(([k,l])=>[(p.dark===k?'✓ ':'')+l,()=>{if(k)p.dark=k;else delete p.dark;saveNb(nb);renderPages()}])])]]:[]),
   ['Clear drawings',()=>{const ink=S.ink[pid];if(!ink||!(ink.s.length||ink.t.length))return toast('This page has no drawings.');const before=snap(pid);S.ink[pid]={s:[],t:[],g:ink.g||[]};if(S.sel?.pid===pid)S.sel=null;drawInk(pid);renderTexts(pid);commit(pid,before);toast('Drawings cleared.',['Undo',()=>undoRedo(true)])}],null,
   ...(i>0?[['Move up',()=>mv(i-1)]]:[]),...(i<nb.pages.length-1?[['Move down',()=>mv(i+1)]]:[]),
   ['Move to notebook…',()=>toPage(b,pid,true)],['Copy to notebook…',()=>toPage(b,pid,false)],null,
