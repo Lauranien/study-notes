@@ -43,7 +43,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #optDot{display:block;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1.5px var(--bar),0 0 0 2.5px var(--mute)}#optBtn.ring #optDot{background:none;border:2px solid var(--ink)}#optBtn:disabled #optDot{background:var(--mute)}
 .pop{position:fixed;z-index:110;background:var(--bar);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px -8px #0005;padding:10px;display:flex;flex-direction:column;gap:10px}.pop[hidden]{display:none}
 .psec{display:flex;flex-direction:column;gap:4px}.pcap{font-size:12px;font-weight:600;color:var(--mute);padding-left:4px}
-#smoothSeg button{height:40px;padding:0 10px;border-radius:9px;font-size:14px;font-weight:600}#smoothSeg button.on{background:var(--bar);color:var(--hot);box-shadow:0 1px 3px #0002}
+#smoothSeg button,#presSeg button{height:40px;padding:0 10px;border-radius:9px;font-size:14px;font-weight:600}#smoothSeg button.on,#presSeg button.on{background:var(--bar);color:var(--hot);box-shadow:0 1px 3px #0002}
 #morePop{gap:2px;min-width:250px;padding:6px}#morePop .txt-btn{width:100%;justify-content:flex-start;border-radius:9px;padding:0 10px}#morePop .txt-btn:hover{background:var(--desk)}
 .prow{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 6px 10px;font-weight:600;font-size:15px;border-bottom:1px solid var(--line);margin-bottom:4px}
 #pencilBtn .sw2,#dkMore .sw2{margin-left:auto;width:36px;height:22px;border-radius:11px;background:var(--line);position:relative}#pencilBtn .sw2::after,#dkMore .sw2::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:left .15s}
@@ -350,6 +350,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
     <div class="psec"><div class="pcap">Colour</div><div class="grp" id="colors"></div></div>
     <div class="psec"><div class="pcap">Size</div><div class="grp" id="sizes"></div></div>
     <div class="psec"><div class="pcap">Smoothing</div><div class="grp" id="smoothSeg"></div></div>
+    <div class="psec"><div class="pcap">Pressure</div><div class="grp" id="presSeg"></div></div>
    </div>
    <div class="pop" id="morePop" hidden>
     <div class="prow"><span>Zoom</span><div class="grp" id="zoomGrp"><button class="tb" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><span id="zoomv">100%</span><button class="tb" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
@@ -429,7 +430,7 @@ const SHAPES=[['line','Line'],['arrow','Arrow'],['rect','Rectangle'],['ellipse',
 const PAPERS=[['lined','Lined'],['grid','Grid'],['dots','Dots'],['plain','Plain']];
 
 const S={nbs:{},cur:null,ink:{},tool:ls.get('tool','pen'),col:ls.get('col',{pen:'#18191d',hl:'#ffd93b',text:'#18191d'}),
- sz:ls.get('sz',{pen:1,hl:1,eraser:1,text:1}),zoom:ls.get('zoom',1),penOnly:ls.get('penOnly',false),smoothBy:ls.get('smoothBy',null),addAtEnd:ls.get('addAtEnd',false),laser:ls.get('laser','dot'),shape:ls.get('shape','rect'),hidden:new Set(),
+ sz:ls.get('sz',{pen:1,hl:1,eraser:1,text:1}),zoom:ls.get('zoom',1),penOnly:ls.get('penOnly',false),smoothBy:ls.get('smoothBy',null),pressure:ls.get('pressure',true),addAtEnd:ls.get('addAtEnd',false),laser:ls.get('laser','dot'),shape:ls.get('shape','rect'),hidden:new Set(),
  hist:[],fut:[],sel:null};
 
 S.col.laser=S.col.laser||'#ff2d2d';S.col.shape=S.col.shape||S.col.pen;if(S.sz.shape==null)S.sz.shape=S.sz.pen;if(S.sz.laser==null)S.sz.laser=1;
@@ -1026,7 +1027,7 @@ $('#undo').onclick=()=>undoRedo(true);$('#redo').onclick=()=>undoRedo(false);
 
 const ptrs=new Map();let gesture=null;
 function localPt(e,r){return[(e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*1000/r.width]}
-const pres=e=>e.pointerType==='pen'?(e.pressure||.5):.5;
+const pres=e=>e.pointerType==='pen'&&S.pressure?(e.pressure||.5):.5;
 const pages=$('#pages'),scroller=$('#scroller');
 pages.addEventListener('pointerdown',e=>{
  if(BM.act&&BM.act.drag&&e.pointerType==='touch'){e.preventDefault();return}// picking a bookmark: the finger owns the screen until it lifts
@@ -1293,7 +1294,8 @@ function renderOpts(){const t=S.tool,hasC=!!COLORS[t];$('#shCap').textContent=S.
  $('#colors').hidden=!hasC;$('#colors').innerHTML=hasC?COLORS[t].map(c=>`<button class="sw${S.col[t]===c?' on':''}" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join(''):'';
  const sk=SIZES[t];$('#sizes').hidden=!sk;$('#sizes').innerHTML=sk?sk.map((v,i)=>`<button class="sz${S.sz[t]===i?' on':''}" data-s="${i}" aria-label="Size ${i+1}"><i style="width:${6+i*5}px;height:${6+i*5}px"></i></button>`).join(''):'';
  const sm=S.tool==='pen'||S.tool==='hl'||S.tool==='laser';$('#smoothSeg').innerHTML=sm?SMOOTH.map(([l],i)=>`<button data-sm="${i}" class="${S.smoothBy[S.tool]===i?'on':''}">${l}</button>`).join(''):'';$('#smoothSeg').hidden=!sm;
- for(const id of ['shapes','colors','sizes','smoothSeg'])$('#'+id).parentElement.hidden=$('#'+id).hidden;
+ $('#presSeg').hidden=S.tool!=='pen';$('#presSeg').innerHTML=S.tool==='pen'?[['On',true],['Off',false]].map(([l,v])=>`<button data-pr="${v}" class="${S.pressure===v?'on':''}">${l}</button>`).join(''):'';
+ for(const id of ['shapes','colors','sizes','smoothSeg','presSeg'])$('#'+id).parentElement.hidden=$('#'+id).hidden;
  const ob=$('#optBtn'),d=$('#optDot'),si=S.sz[S.tool]??1,n=(SIZES[S.tool]||[0,0,0]).length,px=Math.round(8+14*si/Math.max(1,n-1));ob.disabled=!hasOpts(S.tool);ob.classList.toggle('ring',S.tool==='eraser');d.style.width=d.style.height=(ob.disabled?8:px)+'px';d.style.background=COLORS[S.tool]?S.col[S.tool]:'';if(ob.disabled&&popEl&&popEl.id==='optPop')closePop();if(popEl&&popEl.id==='optPop')placePop()
 }
 function fitBar(){const bar=$('#bar');if(bar.hidden||!bar.offsetWidth)return;
@@ -1309,6 +1311,7 @@ $('#optBtn').onclick=e=>{if(hasOpts(S.tool))openOpts(e.currentTarget)};$('#moreB
 $('#morePop').addEventListener('click',e=>{if(e.target.closest('#findBtn2,#exportBtn'))closePop()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&popEl)closePop()});
 $('#smoothSeg').onclick=e=>{const b=e.target.closest('[data-sm]');if(b){S.smoothBy[S.tool]=+b.dataset.sm;renderTools()}};
+$('#presSeg').onclick=e=>{const b=e.target.closest('[data-pr]');if(b){S.pressure=b.dataset.pr==='true';ls.set('pressure',S.pressure);renderOpts()}};
 function renderTools(){document.body.classList.toggle('tool-text',S.tool==='text');
  $('#tools').innerHTML=TOOLS.map(([k,l])=>`<button class="tb${S.tool===k?' on':''}" data-t="${k}" title="${l}" aria-label="${l}">${svg(k)}</button>`).join('');
  document.body.classList.toggle('tool-laser',S.tool==='laser');
