@@ -227,11 +227,6 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 .hb{width:36px;height:36px;display:grid;place-items:center;color:var(--mute);border-radius:8px}.hb:hover{background:var(--sel)}
 .newb{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 12px 0 9px;border-radius:8px;background:var(--acc);color:var(--accInk);font-weight:700;font-size:14px}.newb svg{width:17px;height:17px;stroke-width:2.2}
 .hbody{flex:1;overflow:auto;padding:16px 20px 40px}
-#cont{display:flex;align-items:center;gap:12px;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:16px;width:100%;text-align:left}
-#cont[hidden]{display:none}#cont .cov{width:38px;flex:none;border-radius:3px}
-#cont .lab{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--green);text-transform:uppercase}
-#cont b{font-weight:700}#cont small{color:var(--mute);font-size:12.5px;font-weight:500}
-#cont .open{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-weight:700;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px 6px 11px}#cont .open svg{width:15px;height:15px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:18px 14px}
 .card{min-width:0}
 .stage{aspect-ratio:1000/1414;display:flex;align-items:flex-end;justify-content:center}
@@ -332,7 +327,6 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
     <button class="newb" id="newNb"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button>
    </div>
    <div class="hbody">
-    <button id="cont" hidden></button>
     <div id="cards"></div>
     <div id="empty" hidden>
      <h2>Notes, PDFs and photos you can write on</h2>
@@ -732,10 +726,6 @@ function renderList(){renderFdTree();if(S.cur)return;if(H.view.startsWith('fd:')
  $('#upBtn').hidden=$('#fdMore').hidden=!fd;$('#hLogo').style.display=fd?'none':'';
  for(const b of document.querySelectorAll('#side .nav[data-view],#tabs [data-view]'))b.classList.toggle('on',b.dataset.view===H.view||!!(fd&&b.closest('#tabs')&&b.dataset.view==='all'));
  $('#empty').hidden=all.length>0||liveFds().length>0;
- const pos=ls.get('pos',null),cn=pos&&S.nbs[pos.nb];const C=$('#cont');
- if(cn&&!nbHidden(cn)&&all.length&&!fd){const n=Math.min(pos.i+1,cn.pages.length);C.hidden=false;C.dataset.id=cn.id;C.dataset.i=n;
-  C.innerHTML=`<span class="cov" style="${covStyle(cn.pages[0])};width:${cn.pages[0]&&cn.pages[0].w>cn.pages[0].h?54:38}px"><img alt=""></span><div style="min-width:0"><div class="lab">Continue</div><b>${esc(cn.name||'Untitled')}</b> <small>· page ${n} of ${cn.pages.length}</small></div><span class="open">Open<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>`;
-  const cc=covCache[cn.id];if(cc)C.querySelector('img').src=DK.cu(cc);else C.querySelector('.cov').style.visibility='hidden'}else C.hidden=true;
  const K=$('#cards'),sig=JSON.stringify([H.view,fds.map(f=>[f.id,f.name,fdCount(f.id)]),a.map(n=>[n.id,n.name,n.pages.length,ago(lastAt(n)),JSON.stringify(n.pages[0]||0)])]);if(sig===H.sig&&K.childElementCount)return;H.sig=sig;H.io&&H.io.disconnect();
  K.innerHTML=fds.map(f=>`<div class="card fd" data-fd="${esc(f.id)}"><div class="stage"><button class="fcov" aria-label="Open folder ${esc(f.name)}"><span>${fdCount(f.id)||''}</span></button></div>
   <div class="cmeta"><div><b>${esc(f.name)}</b><small>${esc(fdSummary(f.id))}</small></div><button class="more" aria-label="Folder options">${svg('more')}</button></div></div>`).join('')+a.map(n=>{const p0=n.pages[0];return `<div class="card" data-id="${esc(n.id)}"><div class="stage"><button class="cov" style="${covStyle(p0)}" aria-label="Open ${esc(n.name||'Untitled')}"><canvas></canvas>${p0&&p0.type==='pdf'?'<span class="badge">PDF</span>':''}</button></div>
@@ -768,14 +758,12 @@ function drawCover(nb,box){const p=nb.pages[0];const c=box.querySelector('canvas
   let dc=null;try{dc=await renderThumb(p,cv,S.hidden.has(p.id)?{s:[],t:[]}:ink,'both')}finally{cv.remove()}
   if(p.type==='pdf'&&!hadPdf&&!(S.cur&&S.nbs[S.cur]?.pages.some(x=>x.asset===p.asset))){const d=pdfDocs[p.asset];delete pdfDocs[p.asset];d&&d.then(x=>x.destroy()).catch(()=>{})}
   const url=cv.toDataURL('image/jpeg',.82),durl=dc&&dc.toDataURL('image/jpeg',.82);covCache[nb.id]={sig,url,durl,pid:p.id};covSave(nb.id);const show=DK.cu(covCache[nb.id]);
-  if(box.isConnected){const img=new Image();img.src=show;img.alt='';const old=box.querySelector('canvas,img');old?old.replaceWith(img):box.prepend(img)}
-  const ci=$('#cont').dataset.id===nb.id&&$('#cont .cov');if(ci){ci.style.visibility='';ci.querySelector('img').src=show}}catch(e){console.warn('cover',e)}});return covQ}
+  if(box.isConnected){const img=new Image();img.src=show;img.alt='';const old=box.querySelector('canvas,img');old?old.replaceWith(img):box.prepend(img)}}catch(e){console.warn('cover',e)}});return covQ}
 $('#cards').addEventListener('click',e=>{const card=e.target.closest('.card');if(!card||Date.now()-hdEnd<250)return;const id=card.dataset.id,fid=card.dataset.fd;
  if(fid){if(e.target.closest('.more'))return fdMenu(e.target.closest('.more'),fid);if(e.target.closest('.fcov'))setView('fd:'+fid);return}
  if(e.target.closest('.more'))return nbMenu(e.target.closest('.more'),id);if(e.target.closest('.cov'))openNb(id)});
 $('#cards').addEventListener('contextmenu',e=>{const card=e.target.closest('.card');if(!card)return;e.preventDefault();if(hd&&hd.drag&&hd.far||Date.now()-hdEnd<700&&hdFar)return;
  if(card.dataset.fd)fdMenu(card.querySelector('.more'),card.dataset.fd);else nbMenu(card.querySelector('.more'),card.dataset.id)});
-$('#cont').onclick=()=>{const C=$('#cont'),id=C.dataset.id,n=+C.dataset.i;openNb(id);requestAnimationFrame(()=>requestAnimationFrame(()=>goPage(n)))};
 function setView(v){H.view=v;for(const f of fdChain(curFd()))H.open.add(f.id);renderList();$('#home .hbody').scrollTop=0}
 /* ---------- folders ---------- */
 // Folders are kept by the app: each folder is one small synced file (fd_<id>), each notebook remembers its folder.
@@ -931,7 +919,7 @@ function onInk(docs){const g=groupInk(docs);
 
 /* ---------- open notebook / pages view ---------- */
 let pageSig='';
-function openNb(id){if(inkUnsub){inkUnsub();inkUnsub=null}flush();S.cur=id&&S.nbs[id]&&!nbHidden(S.nbs[id])?id:null;closePdfs();S.hist=[];S.fut=[];S.sel=null;histBtns();if(S.cur){ls.set('last',S.cur);touched(S.cur)}closeGrid();
+function openNb(id){if(inkUnsub){inkUnsub();inkUnsub=null}flush();S.cur=id&&S.nbs[id]&&!nbHidden(S.nbs[id])?id:null;closePdfs();S.hist=[];S.fut=[];S.sel=null;histBtns();if(S.cur)touched(S.cur);closeGrid();
  document.body.classList.toggle('in-nb',!!S.cur);$('#bar').hidden=!S.cur;if(!S.cur){$('#pages').innerHTML='';pageSig='';renderList();return}
  const nb=S.nbs[id];$('#title').value=nb.name;for(const p of nb.pages){pageNb[p.id]=id;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}
  renderPages(true);$('#scroller').scrollTop=0;
@@ -1450,7 +1438,7 @@ function curPage(){if(BK.on()){const L=BK.list(BK.s),j=S.nbs[S.cur].pages.findIn
  const secs=$('#pages').children,sr=scroller.getBoundingClientRect(),mid=sr.top+sr.height*.4;let lo=0,hi=secs.length-1;
  while(lo<hi){const m=(lo+hi+1)>>1;if(secs[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1}lo=Math.max(0,lo);
  if(VW.n>1){lo-=lo%VW.n;const j=S.nbs[S.cur].pages.findIndex(p=>p.id===S.at);if(j>=lo&&j<lo+VW.n)return j}return lo}// in a row: the page last touched, else the first one
-function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();BK.pid=nb.pages[ci]?.id;if(!updatePg.t||Date.now()-updatePg.t>800){updatePg.t=Date.now();ls.set('pos',{nb:S.cur,i:ci})}else{clearTimeout(updatePg.tt);updatePg.tt=setTimeout(()=>ls.set('pos',{nb:S.cur,i:curPage()}),900)}$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
+function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();BK.pid=nb.pages[ci]?.id;$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
 scroller.addEventListener('scroll',()=>{if(!updatePg.raf)updatePg.raf=requestAnimationFrame(()=>{updatePg.raf=0;updatePg()})},{passive:true});
 function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);S.at=nb.pages[n-1]?.id;if(BK.on()){BK.show(BK.of(n-1));updatePg()}const sec=$('#pages').children[n-1];if(sec){const r=sec.getBoundingClientRect(),sr=scroller.getBoundingClientRect();scroller.scrollTop+=r.top-sr.top-12;if(VW.n>1&&(r.left<sr.left||r.right>sr.right))scroller.scrollLeft+=r.left-sr.left-16}$('#pgIn').value=n}
 /* ---------- BOOKMARKS: sticky-note tabs on the right edge of every page ----------
@@ -2143,7 +2131,8 @@ const LIVE=(()=>{
  function init(){renderBtn();$('#liveBtn').addEventListener('click',()=>{closePop();role==='host'?endLive():goLive()});setInterval(()=>{if(!ws)connect()},10000);setTimeout(connect,1500)}
  return{init,ink,tick,cancel,lz,setEnabled,enabled};
 })();
-async function start(){renderTools();histBtns();B=makeDrive();status();await loadCovers().catch(e=>console.warn('covers',e));renderList();
+async function start(){for(const k of ['sn.pos','sn.last'])try{localStorage.removeItem(k)}catch{}// left by the removed Continue bar; this line can go later
+ renderTools();histBtns();B=makeDrive();status();await loadCovers().catch(e=>console.warn('covers',e));renderList();
  B.watchNbs(onNbs);B.watchLib(onLib);B.start();
  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('offline support unavailable',e))}
 LIVE.init();
