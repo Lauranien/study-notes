@@ -254,7 +254,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
 .hghost{position:fixed;z-index:96;pointer-events:none;width:84px;transform:translate(-50%,-60%) rotate(-3deg);filter:drop-shadow(0 10px 18px #0006)}
 .hghost .cov,.hghost .fcov{margin:0}
 .fsec{display:flex;align-items:center}.fsec button{margin-left:auto;width:26px;height:26px;display:grid;place-items:center;border-radius:7px;color:var(--mute)}.fsec button:hover{background:var(--sel)}.fsec button svg{width:16px;height:16px}
-.fdrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.fdrow svg{flex:none}.fdrow .car{width:14px;height:14px;flex:none;margin:0 -5px 0 -3px}.fdrow .car svg{display:block;width:14px;height:14px;stroke-width:2.6}.fdrow .car.o svg{transform:rotate(90deg)}
+.fdrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.fdrow svg{flex:none}.fdrow .car{position:relative;align-self:stretch;width:27px;flex:none;display:flex;align-items:center;padding-left:3px;margin:0 -15px 0 -6px}.fdrow .car svg{width:14px;height:14px;stroke-width:2.6}.fdrow .car.o svg{transform:rotate(90deg)}
 #fdTree .dim{font-weight:500;opacity:.7;font-size:13px}
 #upBtn svg{width:20px;height:20px}
 #tabs{display:none}
@@ -716,7 +716,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const sortedNbs=()=>Object.values(S.nbs).filter(n=>!nbHidden(n)).sort((a,b)=>(b.updated||0)-(a.updated||0));
 function saveNb(nb){nb.updated=Date.now();const copy=JSON.parse(JSON.stringify(nb));copy.kind='nb';
  queueWrite('nb_'+nb.id,()=>B.put('nb_'+nb.id,copy));renderList()}
-const H={view:'all',sort:ls.get('sort','recent'),io:null};
+const H={view:'all',sort:ls.get('sort','recent'),io:null,open:new Set()};// open: folders unfolded in the side list
 const seen=ls.get('seen',{});const touched=id=>{if(!id)return;seen[id]=Date.now();ls.set('seen',seen)};
 const lastAt=n=>Math.max(n.updated||0,seen[n.id]||0);
 function ago(t){if(!t)return'';const d=Date.now()-t,m=6e4;if(d<m)return'just now';if(d<60*m)return Math.floor(d/m)+'m ago';if(d<24*60*m)return Math.floor(d/(60*m))+'h ago';
@@ -775,7 +775,7 @@ $('#cards').addEventListener('click',e=>{const card=e.target.closest('.card');if
 $('#cards').addEventListener('contextmenu',e=>{const card=e.target.closest('.card');if(!card)return;e.preventDefault();if(hd&&hd.drag&&hd.far||Date.now()-hdEnd<700&&hdFar)return;
  if(card.dataset.fd)fdMenu(card.querySelector('.more'),card.dataset.fd);else nbMenu(card.querySelector('.more'),card.dataset.id)});
 $('#cont').onclick=()=>{const C=$('#cont'),id=C.dataset.id,n=+C.dataset.i;openNb(id);requestAnimationFrame(()=>requestAnimationFrame(()=>goPage(n)))};
-function setView(v){H.view=v;renderList();$('#home .hbody').scrollTop=0}
+function setView(v){H.view=v;for(const f of fdChain(curFd()))H.open.add(f.id);renderList();$('#home .hbody').scrollTop=0}
 /* ---------- folders ---------- */
 // Folders are kept by the app: each folder is one small synced file (fd_<id>), each notebook remembers its folder.
 // A folder in the Trash takes everything inside it along (hidden until the folder is restored).
@@ -812,11 +812,12 @@ function pickFolder(anchor,title,cur,exclude,cb){const items=[[title,null],[(cur
  items.push(null,['New folder…',async()=>{const f=await newFd(null);if(f)cb(f.id)}]);menu(anchor,items)}
 function fdMenu(btn,id){const f=S.fds[id];if(!f)return;menu(btn,[['Open',()=>setView('fd:'+id)],['Rename',()=>renameFd(id)],['New folder inside',()=>newFd(id)],['Move to folder…',()=>pickFolder(btn,'Move “'+f.name+'” to',fdParent(f),fdDesc(id),to=>moveFdTo(id,to))],null,['Move to Trash',()=>trashFd(id),'danger']])}
 const FDI='<svg viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10v10H3z"/></svg>';
-function renderFdTree(){const T=$('#fdTree');if(!T)return;const cur=curFd(),open=new Set(fdChain(cur).map(f=>f.id));let h='';
- const walk=(pid,d)=>{for(const f of fdKids(pid)){const kids=fdKids(f.id).length,o=open.has(f.id);
+function renderFdTree(){const T=$('#fdTree');if(!T)return;const cur=curFd();let h='';
+ const walk=(pid,d)=>{for(const f of fdKids(pid)){const kids=fdKids(f.id).length,o=kids&&H.open.has(f.id);
   h+=`<button class="nav fdrow${cur===f.id?' on':''}" data-fd="${esc(f.id)}" style="padding-left:${6+d*14}px"><i class="car${o?' o':''}">${kids?'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>':''}</i>${FDI}<span class="nm">${esc(f.name)}</span><span class="n">${fdCount(f.id)||''}</span></button>`;if(o)walk(f.id,d+1)}};
  walk(null,0);T.innerHTML=h||'<div class="nav dim">No folders yet</div>'}
-$('#fdTree').onclick=e=>{const b=e.target.closest('[data-fd]');if(b&&Date.now()-hdEnd>250)setView('fd:'+b.dataset.fd)};
+$('#fdTree').onclick=e=>{const b=e.target.closest('[data-fd]');if(!b||Date.now()-hdEnd<=250)return;const id=b.dataset.fd;
+ if(e.target.closest('.car')&&fdKids(id).length){H.open.delete(id)||H.open.add(id);renderFdTree()}else setView('fd:'+id)};
 $('#fdTree').oncontextmenu=e=>{const b=e.target.closest('[data-fd]');if(!b)return;e.preventDefault();fdMenu(b,b.dataset.fd)};
 $('#newFdS').onclick=()=>newFd(null);
 $('#upBtn').onclick=()=>{const f=S.fds[curFd()],up=f&&fdParent(f);setView(up?'fd:'+up:'all')};
