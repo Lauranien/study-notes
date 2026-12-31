@@ -368,6 +368,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
     <button class="txt-btn" id="findBtn2" title="Search (Ctrl+F)" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span>Search</span></button>
     <button class="txt-btn" id="exportBtn" title="Export this notebook as a PDF"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Export PDF</span></button>
     <button class="txt-btn" id="liveBtn" title="Stream this notebook live to your other signed-in devices"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg><span>Go live</span></button>
+    <button class="txt-btn" id="infoBtn" title="When this notebook was created"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/></svg><span>Info</span></button>
    </div>
    <div class="pop" id="viewPop" hidden></div>
    <div class="pop" id="stkPop" hidden>
@@ -885,9 +886,10 @@ $('#panel').addEventListener('click',async e=>{if($('#panel').dataset.kind!=='se
  const b=e.target.closest('[data-s]');if(!b)return;const k=b.dataset.s;
  if(k==='in')B.signIn();else if(k==='now'){B.syncNow();toast('Syncing…')}else if(k==='folder')openDrive();else if(k==='out')signOut();
  else if(k==='backup'){closePanel();$('#backupBtn').click()}else if(k==='restore'){closePanel();$('#restoreBtn').click()}});
-function nbMenu(btn,id){menu(btn,[['Rename',()=>renameNb(id)],['Move to folder…',()=>pickFolder(btn,'Move “'+(S.nbs[id].name||'Untitled')+'” to',nbFolder(S.nbs[id]),null,fd=>moveNbTo(id,fd))],['Export as PDF',()=>exportPdf(S.nbs[id])],null,['Move to Trash',()=>trashNb(id),'danger']])}
+function nbMenu(btn,id){menu(btn,[['Rename',()=>renameNb(id)],['Move to folder…',()=>pickFolder(btn,'Move “'+(S.nbs[id].name||'Untitled')+'” to',nbFolder(S.nbs[id]),null,fd=>moveNbTo(id,fd))],['Export as PDF',()=>exportPdf(S.nbs[id])],['Info',()=>nbInfo(id)],null,['Move to Trash',()=>trashNb(id),'danger']])}
 async function newNb(name){name=name??await ask({title:'New notebook',text:'Give it a name, like the class it is for.',input:'',ok:'Create'});if(name==null)return null;
  const nb={id:uid(),name:name.trim()||'Untitled',created:Date.now(),pages:[blankPage('lined')]};const fd=!S.cur&&curFd();if(fd)nb.folder=fd;S.nbs[nb.id]=nb;saveNb(nb);openNb(nb.id);return nb}
+const nbInfo=id=>{const nb=S.nbs[id],t=nb.created;return ask({title:nb.name||'Untitled',text:'Created: '+(t?fmtDate(t)+', '+new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Unknown'),cancel:false})};
 async function renameNb(id){const nb=S.nbs[id];const v=await ask({title:'Rename notebook',input:nb.name,ok:'Save'});if(v==null)return;nb.name=v.trim()||'Untitled';saveNb(nb);if(S.cur===id)$('#title').value=nb.name}
 function trashNb(id){const nb=S.nbs[id];if(!nb)return;nb.trashed=Date.now();saveNb(nb);if(S.cur===id)openNb(null);renderList();toast('“'+(nb.name||'Untitled')+'” moved to Trash.',['Undo',()=>restoreNb(id)])}
 function restoreNb(id){const nb=S.nbs[id];if(!nb)return;delete nb.trashed;if(nb.folder&&(!fdOk(nb.folder)||fdGone(nb.folder)))delete nb.folder;saveNb(nb);openNb(id);renderTrash()}
@@ -1389,7 +1391,7 @@ addEventListener('resize',()=>placePop());
 document.addEventListener('pointerdown',e=>{if(popEl&&!popEl.contains(e.target)&&!popBy.contains(e.target)&&!e.target.closest('#tools'))closePop()},true);
 const hasOpts=t=>t==='sticker'||!!(COLORS[t]||SIZES[t]);
 $('#optBtn').onclick=e=>{if(hasOpts(S.tool))openOpts(e.currentTarget)};$('#moreBtn').onclick=e=>openPop($('#morePop'),e.currentTarget);
-$('#morePop').addEventListener('click',e=>{if(e.target.closest('#findBtn2,#exportBtn'))closePop()});
+$('#morePop').addEventListener('click',e=>{if(e.target.closest('#findBtn2,#exportBtn,#infoBtn'))closePop()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&popEl)closePop()});
 $('#smoothSeg').onclick=e=>{const b=e.target.closest('[data-sm]');if(b){S.smoothBy[S.tool]=+b.dataset.sm;renderTools()}};
 $('#presSeg').onclick=e=>{const b=e.target.closest('[data-pr]');if(b){S.pressure=b.dataset.pr==='true';ls.set('pressure',S.pressure);renderOpts()}};
@@ -1621,6 +1623,7 @@ async function exportPdf(nb,only){if(!nb)return;flush();busy(true,'Making PDF…
   const bytes=await out.save();await saveFile((nb.name||'Notebook').replace(/[\\/:*?"<>|]/g,'')+(only?' (selected pages)':'')+'.pdf',new Blob([bytes],{type:'application/pdf'}))}
  catch(e){console.error(e);toast('Could not make the PDF: '+(e.message||e.code||e))}busy(false)}
 $('#exportBtn').onclick=()=>exportPdf(S.nbs[S.cur]);
+$('#infoBtn').onclick=()=>nbInfo(S.cur);
 async function saveFile(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Saving '+name+'…')}
 
 /* ---------- backup / restore ---------- */
@@ -1644,8 +1647,8 @@ function menu(anchor,items){closeMenu();const m=document.createElement('div');m.
  items.forEach(it=>{if(!it){m.appendChild(document.createElement('hr'));return}if(it[1]===null){const c=document.createElement('div');c.className='cap';c.textContent=it[0];m.appendChild(c);return}const b=document.createElement('button');b.textContent=it[0];if(it[2])b.className=it[2];b.onclick=()=>{closeMenu();it[1]()};m.appendChild(b)});
  document.body.appendChild(m);const r=anchor.getBoundingClientRect(),mw=m.offsetWidth,mh=m.offsetHeight;m.style.left=clamp(r.right-mw,8,innerWidth-mw-8)+'px';m.style.top=(r.bottom+mh+8>innerHeight?Math.max(8,r.top-mh-6):r.bottom+6)+'px';menuEl=m}
 document.addEventListener('pointerdown',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu()},true);
-function ask({title,text='',input=null,ok='OK',danger=false}){const M=$('#modal'),F=M.querySelector('form'),I=F.querySelector('input');F.querySelector('h3').textContent=title;F.querySelector('p').textContent=text;F.querySelector('p').hidden=!text;
- I.hidden=input==null;I.value=input??'';const O=F.querySelector('.ok');O.textContent=ok;O.classList.toggle('danger',danger);M.classList.add('show');if(input!=null)setTimeout(()=>{I.focus();I.select()},30);
+function ask({title,text='',input=null,ok='OK',danger=false,cancel=true}){const M=$('#modal'),F=M.querySelector('form'),I=F.querySelector('input');F.querySelector('h3').textContent=title;F.querySelector('p').textContent=text;F.querySelector('p').hidden=!text;
+ I.hidden=input==null;I.value=input??'';const O=F.querySelector('.ok');O.textContent=ok;O.classList.toggle('danger',danger);F.querySelector('.cancel').hidden=!cancel;M.classList.add('show');if(input!=null)setTimeout(()=>{I.focus();I.select()},30);
  return new Promise(res=>{const done=v=>{M.classList.remove('show');F.onsubmit=null;F.querySelector('.cancel').onclick=null;res(v)};F.onsubmit=e=>{e.preventDefault();done(input==null?true:I.value)};F.querySelector('.cancel').onclick=()=>done(input==null?false:null)})}
 let toastT;function toast(m,act){const t=$('#toast');t.textContent=m;if(act){const b=document.createElement('button');b.textContent=act[0];b.onclick=()=>{t.classList.remove('show');act[1]()};t.appendChild(b)}t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),act?7000:4200)}
 function busy(on,msg){$('#busy').classList.toggle('show',on);if(msg)$('#busy div').textContent=msg}
