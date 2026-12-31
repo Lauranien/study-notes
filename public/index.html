@@ -62,6 +62,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .txt-btn{display:flex;align-items:center;gap:5px;padding:0 8px;height:44px;font-weight:600;font-size:15px}
 .txt-btn.on{color:var(--hot)}
 #pgBox{padding:3px 10px 3px 3px;font-size:14px;color:var(--mute)}#pgIn{width:48px;height:38px;text-align:center;font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bar);border:1px solid var(--line);border-radius:9px;margin-right:6px}
+/* several pages in a row (padding left/right is set in layout0 so the row sits in the middle) */
+#pages.side{display:grid;grid-template-columns:repeat(var(--cols),max-content);gap:0 22px;align-items:start;justify-content:start;width:max-content;min-width:100%}#pages.side .page{margin:0 0 22px}
+#viewPop{width:290px}#viewPop .seg button{padding:0 8px}
 #zoomv{min-width:52px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 .spacer{flex:1}
 
@@ -340,6 +343,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
    <button class="tb" id="optBtn" title="Colour, size and more for this tool" aria-label="Tool options"><i id="optDot"></i></button>
    <div class="grp"><button class="tb" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="tb" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button></div>
    <span class="spacer"></span>
+   <button class="tb" id="viewBtn" title="Page layout: how many pages side by side" aria-label="Page layout" hidden></button>
    <button class="txt-btn" id="gridBtn" title="All pages: reorder, select, add"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="7" rx="1"/><rect x="14" y="4" width="6" height="7" rx="1"/><rect x="4" y="14" width="6" height="7" rx="1"/><rect x="14" y="14" width="6" height="7" rx="1"/></svg><span class="hide-s l1">Pages</span></button>
    <div class="grp" id="pgBox" title="Type a page number and press Enter"><input id="pgIn" inputmode="numeric" enterkeyhint="go" aria-label="Page number"><span id="pgTot"></span></div>
    <button class="txt-btn" id="addBtn" title="Add pages"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="l2 hide-s">Add</span></button>
@@ -360,6 +364,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
     <button class="txt-btn" id="exportBtn" title="Export this notebook as a PDF"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Export PDF</span></button>
     <button class="txt-btn" id="liveBtn" title="Stream this notebook live to your other signed-in devices"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg><span>Go live</span></button>
    </div>
+   <div class="pop" id="viewPop" hidden></div>
    <div class="pop" id="stkPop" hidden>
     <div class="prow"><span>Stickers</span><span style="display:flex;gap:4px"><button id="stkEdit" title="Remove stickers from your collection">Edit</button><button class="mk" id="stkNew" title="Make a sticker from a photo">+ Make sticker</button></span></div>
     <div class="stkgrid" id="stkGrid"></div>
@@ -420,6 +425,7 @@ const IC={lup:'<path d="M12 19V6M6 11l6-6 6 6"/>',ldown:'<path d="M12 5v13M6 13l
  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 4-.9"/>',
  shape:'<rect x="3" y="11" width="9" height="9" rx="1"/><circle cx="16.5" cy="8" r="4.5"/>',line:'<path d="M5 19L19 5"/>',arrow:'<path d="M5 19L19 5M10 5h9v9"/>',rect:'<rect x="4" y="6" width="16" height="12" rx="1"/>',ellipse:'<ellipse cx="12" cy="12" rx="9" ry="6.5"/>',
  laser:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',ldot:'<circle cx="12" cy="12" r="4.5" fill="currentColor"/>',ltrail:'<path d="M3 19c4 0 5-9 9-9 3 0 4 4 7 4"/><circle cx="19" cy="14" r="2.5" fill="currentColor"/>',
+ v1:'<rect x="6" y="4" width="12" height="16" rx="1"/>',v2:'<rect x="2.5" y="5" width="8.5" height="14" rx="1"/><rect x="13" y="5" width="8.5" height="14" rx="1"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',bm:'<path d="M6 4h12v17l-6-4.5L6 21z"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
 const svg=n=>'<svg viewBox="0 0 24 24">'+IC[n]+'</svg>';
 const TOOLS=[['pen','Pen (P)'],['hl','Highlighter (H)'],['shape','Shapes (S)'],['eraser','Eraser (E)'],['lasso','Lasso: select and move (L)'],['laser','Laser pointer (K)'],['text','Text box (T)'],['sticker','Stickers (G)'],['hand','Move around (Space)']];
@@ -932,15 +938,30 @@ function onNbs(list){const seen=new Set(),seenF=new Set();
  if(S.cur&&(!S.nbs[S.cur]||nbHidden(S.nbs[S.cur])))openNb(null);
  else if(S.cur){const nb=S.nbs[S.cur];for(const p of nb.pages){pageNb[p.id]=S.cur;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}if(document.activeElement!==$('#title'))$('#title').value=nb.name;renderPages()}
  renderTrashBtn();if($('#panel').dataset.kind==='trash')renderTrash()}
-const baseW=()=>Math.min($('#scroller').clientWidth-32,880);
-const sheetSize=p=>{const W=Math.round(baseW()*S.zoom);return[W,Math.round(W*p.h/p.w)]};
-function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const sig=JSON.stringify(nb.pages);if(!force&&sig===pageSig){BM.render();return}pageSig=sig;
- io.disconnect();mounted.clear();
+/* ---------- page layout: 1 page, or side by side (2 or 3 in a row) ----------
+   The choice lives in the notebook doc: nb.view={m:'side',n:2|3}, absent = 1 page. Phones and upright screens
+   always show 1 page. VW is the layout on screen now; it changes only in renderPages. */
+const GAP=22,VW={m:'one',n:1,key:'one'};
+const viewFits=()=>innerWidth>=900&&innerWidth>innerHeight&&Math.min(screen.width,screen.height)>=600;
+function viewOf(nb){const v=nb&&nb.view;if(!v||v.m!=='side'||!viewFits())return{m:'one',n:1,key:'one'};const n=v.n===3?3:2;return{m:'side',n,key:'side'+n}}
+function setView(v){const nb=S.nbs[S.cur];if(!nb)return;if(v)nb.view=v;else delete nb.view;saveNb(nb);renderPages();renderView()}
+function renderView(){const b=$('#viewBtn'),v=VW,hide=!viewFits();if(b.hidden!==hide){b.hidden=hide;if(hide&&popEl&&popEl.id==='viewPop')closePop();fitBar()}
+ b.innerHTML=svg(v.m==='side'?'v2':'v1');
+ $('#viewPop').innerHTML=`<div class="psec"><div class="pcap">Page layout</div><div class="seg">${[['one','1 page'],['side','Side by side']].map(([k,l])=>`<button data-m="${k}" class="${v.m===k?'on':''}">${l}</button>`).join('')}</div></div>`+
+  (v.m==='side'?`<div class="psec"><div class="pcap">Pages in a row</div><div class="seg">${[2,3].map(n=>`<button data-n="${n}" class="${v.n===n?'on':''}">${n}</button>`).join('')}</div></div>`:'')}
+$('#viewBtn').onclick=e=>{renderView();openPop($('#viewPop'),e.currentTarget)};
+$('#viewPop').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.n)setView({m:'side',n:+b.dataset.n});else if(b.dataset.m!==VW.m)setView(b.dataset.m==='side'?{m:'side',n:2}:null)};
+// page width at 100% zoom: as many as asked for fit across the screen
+const baseW=()=>Math.min(($('#scroller').clientWidth-32-GAP*(VW.n-1))/VW.n,880);
+function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const v=viewOf(nb),turn=v.key!==VW.key,at=turn&&!force?curPage():-1,sig=JSON.stringify(nb.pages)+v.key;if(!force&&sig===pageSig){BM.render();return}pageSig=sig;
+ if(turn)Object.assign(VW,v);io.disconnect();mounted.clear();
  $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="bm" aria-label="Bookmark">${svg('bm')}</button><button data-a="menu" aria-label="Page options">${svg('more')}</button></div></section>`).join('');
- layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);updatePg()}
+ layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);if(at>=0)goPage(at+1);renderView();updatePg()}
 function layout(){return mTimed('layout',layout0)}
 function layout0(){const nb=S.nbs[S.cur];if(!nb)return;updateCursor();$('#zoomv').textContent=Math.round(S.zoom*100)+'%';
- for(const sec of $('#pages').children){const p=nb.pages.find(x=>x.id===sec.dataset.id);if(!p)continue;const [W,H]=sheetSize(p);const sh=sec.firstChild;sh.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',(W/1000)+'px');sec.style.width=W+'px'}
+ const P=$('#pages'),W=Math.round(baseW()*S.zoom),side=VW.m==='side',pad=side?Math.max(16,Math.floor((P.parentNode.clientWidth-W*VW.n-GAP*(VW.n-1))/2)):0,byId=new Map(nb.pages.map(p=>[p.id,p]));
+ P.classList.toggle('side',side);P.style.setProperty('--cols',VW.n);P.style.paddingLeft=P.style.paddingRight=side?pad+'px':'';VW.W=W;VW.pad=pad;
+ for(const sec of P.children){const p=byId.get(sec.dataset.id);if(!p)continue;const H=Math.round(W*p.h/p.w);const sh=sec.firstChild;sh.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',(W/1000)+'px');sec.style.width=W+'px'}
  BM.render();
  for(const pid of mounted){const sh=sheetOf(pid);if(sh){sizeInk(pid);drawInk(pid);renderTexts(pid);renderStks(pid)}}
  clearTimeout(layout.t);layout.t=setTimeout(()=>{for(const pid of mounted){const p=pageById(pid);if(p&&p.type==='pdf')renderPdf(p)}},300)}
@@ -1022,7 +1043,7 @@ function histBtns(){$('#undo').disabled=!S.hist.length;$('#redo').disabled=!S.fu
 function undoRedo(back){const from=back?S.hist:S.fut,to=back?S.fut:S.hist;const h=from.pop();if(!h)return;to.push(h);const st=back?h.before:h.after;
  const old=S.ink[h.pid]?.s||[],oldSet=new Set(old),newSet=new Set(st.s);let bx=null;for(const x of old)if(!newSet.has(x))bx=joinBox(bx,strokeBox(x));for(const x of st.s)if(!oldSet.has(x))bx=joinBox(bx,strokeBox(x));
  S.ink[h.pid]=inkCopy(st);if(S.sel&&S.sel.pid===h.pid)sheetOf(h.pid)?.querySelector('.selbox')?.remove();S.sel=null;if(bx)drawInkRect(h.pid,bx);renderTexts(h.pid);renderStks(h.pid);markDirty(h.pid);histBtns();
- const sh=sheetOf(h.pid);if(sh){const r=sh.getBoundingClientRect(),sr=$('#scroller').getBoundingClientRect();if(r.bottom<sr.top||r.top>sr.bottom)sh.scrollIntoView({block:'center'})}}
+ const sh=sheetOf(h.pid);if(sh){const r=sh.getBoundingClientRect(),sr=$('#scroller').getBoundingClientRect();if(r.bottom<sr.top||r.top>sr.bottom||r.right<sr.left||r.left>sr.right)sh.scrollIntoView({block:'center',inline:'center'})}}
 $('#undo').onclick=()=>undoRedo(true);$('#redo').onclick=()=>undoRedo(false);
 
 const ptrs=new Map();let gesture=null;
@@ -1032,6 +1053,7 @@ const pages=$('#pages'),scroller=$('#scroller');
 pages.addEventListener('pointerdown',e=>{
  if(BM.act&&BM.act.drag&&e.pointerType==='touch'){e.preventDefault();return}// picking a bookmark: the finger owns the screen until it lifts
  const sh=e.target.closest('.sheet');ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.pointerType});
+ if(sh&&VW.n>1&&S.at!==sh.parentNode.dataset.id){S.at=sh.parentNode.dataset.id;updatePg()}
  if(e.target.closest('.pfoot'))return;
  if(e.target.closest('.bmtab')){BM.down(e);return}
  if(e.pointerType==='touch')BM.arm(e);
@@ -1205,7 +1227,9 @@ addEventListener('resize',sizeLaser);window.visualViewport?.addEventListener('re
 let lzMap=null;
 function lzSheet(pid){return pid==null?null:pages.querySelector(`.page[data-id="${CSS.escape(pid)}"] .sheet`)}
 function lzView(pid){if(lzMap)return lzMap(pid);const sh=lzSheet(pid);if(!sh)return null;const r=sh.getBoundingClientRect();return r.width?{u:r.width/1000,x:r.left,y:r.top}:null}
-function lzAnchor(e){let sh=e.target.closest&&e.target.closest('.sheet');if(!sh){let best=1/0;for(const s of pages.querySelectorAll('.sheet')){const r=s.getBoundingClientRect(),d=e.clientY<r.top?r.top-e.clientY:e.clientY>r.bottom?e.clientY-r.bottom:0;if(d<best){best=d;sh=s}}}return sh?.closest('.page')?.dataset.id??null}
+// the sheet at (or closest to) a screen point
+function sheetNear(x,y){let best=null,bd=1/0;for(const sh of pages.querySelectorAll('.sheet')){const r=sh.getBoundingClientRect(),d=Math.hypot(x<r.left?r.left-x:x>r.right?x-r.right:0,y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);if(d<bd){bd=d;best=[sh,r]}if(d===0)break}return best}
+function lzAnchor(e){let sh=e.target.closest&&e.target.closest('.sheet');if(!sh)sh=sheetNear(e.clientX,e.clientY)?.[0];return sh?.closest('.page')?.dataset.id??null}
 const toPg=(v,x,y)=>v?[(x-v.x)/v.u,(y-v.y)/v.u]:[x,y];
 const toScr=(v,x,y)=>v?[v.x+x*v.u,v.y+y*v.u]:[x,y];
 function drawLaser(){if(!laser.raf)laser.raf=requestAnimationFrame(laserFrame)}
@@ -1335,14 +1359,13 @@ function setZoom(z,keep){const old=S.zoom;S.zoom=clamp(Math.round(z*100)/100,.25
 $('#zin').onclick=()=>setZoom((Math.floor(Math.round(S.zoom*100)/25)+1)*.25);$('#zout').onclick=()=>setZoom((Math.ceil(Math.round(S.zoom*100)/25)-1)*.25);
 // keep the page spot under (cx,cy) in place across a real zoom change
 // Sideways during a zoom: a page narrower than the screen stays centred; a wider one follows the zoom point but never past its edges (where scrolling can't go). So nothing snaps when the zoom ends.
-function zoomGeo(ox,oy){const sh=pages.querySelector('.sheet'),pr=pages.getBoundingClientRect(),r=sh?sh.getBoundingClientRect():pr;return{ox,oy,sl:scroller.scrollLeft,st:scroller.scrollTop,pl:r.left-pr.left,W0:r.width,H0:pages.scrollHeight}}
+function zoomGeo(ox,oy){const sh=pages.querySelector('.sheet'),pr=pages.getBoundingClientRect(),r=sh?sh.getBoundingClientRect():pr;return{ox,oy,sl:scroller.scrollLeft,st:scroller.scrollTop,pl:r.left-pr.left,W0:VW.n*r.width+GAP*(VW.n-1),H0:pages.scrollHeight}}
 // The browser may clamp the scroll position while the content is shrunk, so work from the live scroll values.
 function zoomT(g,r,dx,dy){const cw=scroller.clientWidth,ch=scroller.clientHeight,sl=scroller.scrollLeft,st=scroller.scrollTop;
  const W=g.W0*r,bx=-sl+g.ox+(g.pl-g.ox)*r,L=W+32<=cw?(cw-W)/2:clamp(bx+dx+(sl-g.sl),cw-16-W,16);
  const H=g.H0*r,by=-st+g.oy-g.oy*r,T=H<=ch?24*(1-r):clamp(by+dy+(st-g.st),ch-H,0);return [L-bx,T-by]}
 function applyZoomT(g,r,dx,dy){for(let k=0;k<2;k++){const sl=scroller.scrollLeft,st=scroller.scrollTop,[tx,ty]=zoomT(g,r,dx,dy);pages.style.transform=`translate(${tx}px,${ty}px) scale(${r})`;if(scroller.scrollLeft===sl&&scroller.scrollTop===st)break}}
-function anchorAt(cx,cy){let best=null,bd=1e9;for(const sh of pages.querySelectorAll('.sheet')){const r=sh.getBoundingClientRect();const d=cy<r.top?r.top-cy:cy>r.bottom?cy-r.bottom:0;if(d<bd){bd=d;best=[sh,r]}if(d===0)break}
- if(!best)return null;const [sh,r]=best;return{sh,fx:(cx-r.left)/r.width,fy:(cy-r.top)/r.height,cx,cy}}
+function anchorAt(cx,cy){const best=sheetNear(cx,cy);if(!best)return null;const [sh,r]=best;return{sh,fx:(cx-r.left)/r.width,fy:(cy-r.top)/r.height,cx,cy}}
 function restoreAnchor(a){if(!a||!a.sh.isConnected)return;const r=a.sh.getBoundingClientRect();scroller.scrollLeft+=r.left+a.fx*r.width-a.cx;scroller.scrollTop+=r.top+a.fy*r.height-a.cy}
 // Touchpad pinch / Ctrl+wheel: like a touch pinch, scale on the graphics chip while zooming, resize once when it stops
 let wz=null;
@@ -1363,12 +1386,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classLi
 document.addEventListener('keyup',e=>{if(e.key===' '&&spaceTool){setTool(spaceTool);spaceTool=null}});
 // the last page whose top is above 40% of the screen (pages are in order, so a binary search)
 function curPage(){const secs=$('#pages').children,sr=scroller.getBoundingClientRect(),mid=sr.top+sr.height*.4;let lo=0,hi=secs.length-1;
- while(lo<hi){const m=(lo+hi+1)>>1;if(secs[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1}return Math.max(0,lo)}
+ while(lo<hi){const m=(lo+hi+1)>>1;if(secs[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1}lo=Math.max(0,lo);
+ if(VW.n>1){lo-=lo%VW.n;const j=S.nbs[S.cur].pages.findIndex(p=>p.id===S.at);if(j>=lo&&j<lo+VW.n)return j}return lo}// in a row: the page last touched, else the first one
 function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();if(!updatePg.t||Date.now()-updatePg.t>800){updatePg.t=Date.now();ls.set('pos',{nb:S.cur,i:ci})}else{clearTimeout(updatePg.tt);updatePg.tt=setTimeout(()=>ls.set('pos',{nb:S.cur,i:curPage()}),900)}$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
 scroller.addEventListener('scroll',()=>{if(!updatePg.raf)updatePg.raf=requestAnimationFrame(()=>{updatePg.raf=0;updatePg()})},{passive:true});
-function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);const sec=$('#pages').children[n-1];if(sec)scroller.scrollTop+=sec.getBoundingClientRect().top-scroller.getBoundingClientRect().top-12;$('#pgIn').value=n}
+function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);S.at=nb.pages[n-1]?.id;const sec=$('#pages').children[n-1];if(sec){const r=sec.getBoundingClientRect(),sr=scroller.getBoundingClientRect();scroller.scrollTop+=r.top-sr.top-12;if(VW.n>1&&(r.left<sr.left||r.right>sr.right))scroller.scrollLeft+=r.left-sr.left-16}$('#pgIn').value=n}
 /* ---------- BOOKMARKS: sticky-note tabs on the right edge of every page ----------
-   nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page shows the whole set
+   nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page (side by side: the last one in each row) shows the whole set
    (in page order), tucked behind its right edge in the desk margin, so the tabs move and zoom with the pages.
    Pen/mouse near the edge: a wave pushes out the tabs near the pointer and fades their names in. Click: jump.
    Tabs are hidden until the pointer nears the edge. Fingers: hold still on the page's right edge ~0.5 s, slide left onto the page, move up/down to pick, let go to jump; letting go over the tabs cancels. */
@@ -1376,17 +1400,17 @@ const BM={act:null,raf:0,
  list(){const nb=S.nbs[S.cur];if(!nb||!nb.bm)return[];const ix=new Map(nb.pages.map((p,i)=>[p.id,i]));return nb.bm.filter(b=>ix.has(b.pid)).map(b=>({...b,i:ix.get(b.pid)})).sort((a,b)=>a.i-b.i)},
  // tab size and spacing in screen px for a sheet of W x H
  geo(W,H,n){const u=W/1000;let h=clamp(46*u,20,40),gap=h+Math.max(5,9*u);const top=Math.max(14,46*u),room=H-top-20;if(n*gap>room){gap=Math.max(8,room/n);h=Math.min(h,Math.max(6,gap-3))}return{h,gap,top}},
- render(){const nb=S.nbs[S.cur];if(!nb)return;const L=BM.list(),sig=JSON.stringify(L)+'|'+scroller.clientWidth,mine=new Map(L.map(b=>[b.pid,b]));
-  for(const sec of pages.children){const sh=sec.firstChild;if(!sh)continue;const W=parseFloat(sh.style.width)||0,H=parseFloat(sh.style.height)||0;
-   let z=sec.querySelector(':scope>.bmz');if(!L.length){z&&z.remove();}
+ render(){const nb=S.nbs[S.cur];if(!nb)return;const L=BM.list(),sig=JSON.stringify(L)+'|'+scroller.clientWidth,mine=new Map(L.map(b=>[b.pid,b])),secs=[...pages.children],cols=VW.n;
+  secs.forEach((sec,i)=>{const sh=sec.firstChild;if(!sh)return;const col=i%cols,row=secs.slice(i-col,i+1).map(x=>x.dataset.id),last=col===cols-1||i===secs.length-1;const W=parseFloat(sh.style.width)||0,H=parseFloat(sh.style.height)||0;
+   let z=sec.querySelector(':scope>.bmz');if(!L.length||!last){z&&z.remove();}
    else{if(!z){z=document.createElement('div');z.className='bmz';sec.appendChild(z)}
     // the desk space to the right of the page (never wider than what is free, so the tabs add no sideways scrolling)
-    const room=Math.max(10,Math.floor((scroller.clientWidth-W)/2)-2);const g=BM.geo(W,H,L.length);
+    const room=Math.max(10,cols>1?scroller.clientWidth-VW.pad-(col+1)*W-col*GAP-2:Math.floor((scroller.clientWidth-W)/2)-2);const g=BM.geo(W,H,L.length);
     z.style.width=room+'px';z.style.height=H+'px';z._room=room;z._g=g;
-    const key=sig+'|'+W+'|'+H+'|'+sec.dataset.id;if(z._key!==key){z._key=key;
-     z.innerHTML=L.map((b,k)=>`<div class="bmtab${b.pid===sec.dataset.id?' own':''}" data-pid="${esc(b.pid)}" title="${esc(b.name)}" style="top:${(g.top+k*g.gap).toFixed(1)}px;height:${g.h.toFixed(1)}px;font-size:${clamp(g.h*.4,11,15).toFixed(1)}px;background:var(--bm${(+b.c||0)%6})"><span>${esc(b.name)}</span></div>`).join('');
+    const key=[sig,W,H,room,row].join('|');if(z._key!==key){z._key=key;
+     z.innerHTML=L.map((b,k)=>`<div class="bmtab${row.includes(b.pid)?' own':''}" data-pid="${esc(b.pid)}" title="${esc(b.name)}" style="top:${(g.top+k*g.gap).toFixed(1)}px;height:${g.h.toFixed(1)}px;font-size:${clamp(g.h*.4,11,15).toFixed(1)}px;background:var(--bm${(+b.c||0)%6})"><span>${esc(b.name)}</span></div>`).join('');
      for(const t of z.children){t._o=null}BM.paint(z,null)}}
-   const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.setAttribute('aria-label',has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page')}}},
+   const fb=sec.querySelector('.pfoot [data-a="bm"]');if(fb){const has=mine.has(sec.dataset.id);fb.classList.toggle('bmon',has);fb.setAttribute('aria-label',has?'Bookmark: '+mine.get(sec.dataset.id).name:'Bookmark this page')}})},
  rest(z,t){return Math.min(t.classList.contains('own')?18:13,z._room)},
  // put each tab at its current stick-out; returns true while any tab is still moving
  paint(z,a){let moving=false;const g=z._g,room=z._room,max=Math.min(room,180),r=a&&a.z===z?a:null;const zr=r?z.getBoundingClientRect():null,sc=r?zr.height/(parseFloat(z.style.height)||zr.height||1):1;
@@ -1398,7 +1422,7 @@ const BM={act:null,raf:0,
  tick(){BM.raf=0;let moving=false;for(const z of pages.querySelectorAll('.bmz'))if(BM.paint(z,BM.act))moving=true;BM.tip();if(moving||BM.act&&BM.act.drag)BM.raf=requestAnimationFrame(BM.tick)},
  kick(){if(!BM.raf)BM.raf=requestAnimationFrame(BM.tick)},
  // the page section at screen height y
- secAt(y){for(const sec of pages.children){const r=sec.getBoundingClientRect();if(y<r.bottom+11)return y>=r.top-11?sec:null}return null},
+ secAt(y){for(const sec of pages.children){if(VW.n>1&&!sec.querySelector(':scope>.bmz'))continue;const r=sec.getBoundingClientRect();if(y<r.bottom+11)return y>=r.top-11?sec:null}return null},
  hover(e){if(!S.cur||e.pointerType==='touch'||BM.act&&BM.act.drag)return;
   // near the page's right edge the tabs slide out to their peek; past the edge, the ones by the pointer wave out further
   let a=null;if(!e.buttons&&!S.drawing&&!gesture){const sec=BM.secAt(e.clientY),z=sec&&sec.querySelector(':scope>.bmz');
@@ -1449,7 +1473,7 @@ scroller.addEventListener('scroll',()=>{if(BM.act&&!BM.act.drag){BM.act=null;BM.
 $('#pgIn').addEventListener('keydown',e=>{if(e.key==='Enter'){goPage(+$('#pgIn').value);$('#pgIn').blur()}});
 $('#pgIn').addEventListener('focus',()=>setTimeout(()=>$('#pgIn').select(),0));
 $('#pgIn').addEventListener('blur',updatePg);
-new ResizeObserver(()=>{if(S.cur){clearTimeout(layout.r);layout.r=setTimeout(layout,120)}}).observe(scroller);
+new ResizeObserver(()=>{if(S.cur){clearTimeout(layout.r);layout.r=setTimeout(()=>{if(viewOf(S.nbs[S.cur]).key!==VW.key)renderPages();else{layout();renderView()}},120)}}).observe(scroller);
 
 /* ---------- page operations ---------- */
 const blankPage=paper=>({id:uid(),type:'blank',paper,w:1000,h:1414});
@@ -1478,17 +1502,18 @@ pages.addEventListener('click',e=>{const b=e.target.closest('.pfoot button');if(
  const hide=()=>{S.hidden.has(pid)?S.hidden.delete(pid):S.hidden.add(pid);pageSig='';renderPages()};
  if(b.dataset.a==='hide')return hide();
  if(b.dataset.a==='bm')return BM.edit(b,pid);
+ const [up,down]=VW.n>1?['before','after']:['above','below'];
  const paperMenu=where=>menu(b,[['Paper for the new page:',null],...PAPERS.map(([k,l])=>[l,()=>addPages([blankPage(k)],where)])]);
  const mv=j=>{[nb.pages[i],nb.pages[j]]=[nb.pages[j],nb.pages[i]];saveNb(nb);renderPages();sheetOf(pid)?.scrollIntoView({block:'nearest'})};
- menu(b,[['Add page above…',()=>paperMenu({before:pid})],['Add page below…',()=>paperMenu({after:pid})],
-  ['Insert PDF above…',()=>pickInto('pdf',{before:pid})],['Insert PDF below…',()=>pickInto('pdf',{after:pid})],
-  ['Insert photos above…',()=>pickInto('img',{before:pid})],['Insert photos below…',()=>pickInto('img',{after:pid})],null,
+ menu(b,[['Add page '+up+'…',()=>paperMenu({before:pid})],['Add page '+down+'…',()=>paperMenu({after:pid})],
+  ['Insert PDF '+up+'…',()=>pickInto('pdf',{before:pid})],['Insert PDF '+down+'…',()=>pickInto('pdf',{after:pid})],
+  ['Insert photos '+up+'…',()=>pickInto('img',{before:pid})],['Insert photos '+down+'…',()=>pickInto('img',{after:pid})],null,
   ['Duplicate page',()=>addPages([dupPage(p,nb.id)],{after:pid})],
   ...(p.type==='blank'?[['Change paper…',()=>menu(b,PAPERS.map(([k,l])=>[(p.paper===k?'✓ ':'')+l,()=>{p.paper=k;saveNb(nb);renderPages()}]))]]:[]),
   [S.hidden.has(pid)?'Show drawings':'Hide drawings',hide],
   ...(DK.enabled()?[['Dark page…',()=>menu(b,[['When dark pages are on:',null],...[[undefined,'Auto ('+DK.autoText(p)+')'],['on','Always dark'],['off','Never dark (as it is)']].map(([k,l])=>[(p.dark===k?'✓ ':'')+l,()=>{if(k)p.dark=k;else delete p.dark;saveNb(nb);renderPages()}])])]]:[]),
   ['Clear drawings',()=>{const ink=S.ink[pid];if(!ink||!(ink.s.length||ink.t.length))return toast('This page has no drawings.');const before=snap(pid);S.ink[pid]={s:[],t:[],g:ink.g||[]};if(S.sel?.pid===pid)S.sel=null;drawInk(pid);renderTexts(pid);commit(pid,before);toast('Drawings cleared.',['Undo',()=>undoRedo(true)])}],null,
-  ...(i>0?[['Move up',()=>mv(i-1)]]:[]),...(i<nb.pages.length-1?[['Move down',()=>mv(i+1)]]:[]),
+  ...(i>0?[[VW.n>1?'Move earlier':'Move up',()=>mv(i-1)]]:[]),...(i<nb.pages.length-1?[[VW.n>1?'Move later':'Move down',()=>mv(i+1)]]:[]),
   ['Move to notebook…',()=>toPage(b,pid,true)],['Copy to notebook…',()=>toPage(b,pid,false)],null,
   ['Delete page',()=>delPage(pid),'danger']])});
 $('#addBtn').onclick=e=>{const t=e.currentTarget,w=defaultWhere(),nb=S.nbs[S.cur],at=w?'Adds after page '+(nb.pages.findIndex(p=>p.id===w.after)+1):'Adds at the end';
