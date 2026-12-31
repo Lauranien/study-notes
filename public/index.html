@@ -64,7 +64,12 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #pgBox{padding:3px 10px 3px 3px;font-size:14px;color:var(--mute)}#pgIn{width:48px;height:38px;text-align:center;font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bar);border:1px solid var(--line);border-radius:9px;margin-right:6px}
 /* several pages in a row (padding left/right is set in layout0 so the row sits in the middle) */
 #pages.side{display:grid;grid-template-columns:repeat(var(--cols),max-content);gap:0 22px;align-items:start;justify-content:start;width:max-content;min-width:100%}#pages.side .page{margin:0 0 22px}
-#viewPop{width:290px}#viewPop .seg button{padding:0 8px}
+/* book: the spread on screen is placed in BK.place, its neighbours wait one screen to each side */
+#pages.book{position:relative;padding:0;overflow:hidden;overflow:clip;touch-action:none}#pages.book .page{position:absolute;margin:0}
+#pages.book.sl .page{transform:translateX(var(--sx,0px));will-change:transform}#pages.book.an .page{transition:transform .22s ease-out}
+.page.lp::after,.page.rp::after{content:"";position:absolute;top:0;height:var(--sh);width:6%;pointer-events:none}.page.lp::after{right:0;background:linear-gradient(90deg,#0000,#0000001c)}.page.rp::after{left:0;background:linear-gradient(270deg,#0000,#00000014)}
+.bkArr{position:absolute;bottom:64px;width:44px;height:52px;display:grid;place-items:center;background:var(--bar);border:1px solid var(--line);color:var(--mute);z-index:5}.bkArr:disabled{opacity:.35;cursor:default}#bkPrev{left:12px}#bkNext{right:12px}body:not(.in-nb) .bkArr{display:none}
+#viewPop{width:330px}#viewPop .seg button{flex:1 1 auto;padding:0 8px}
 #zoomv{min-width:52px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 .spacer{flex:1}
 
@@ -372,6 +377,7 @@ body:not(.in-nb) #bar,body:not(.in-nb) #scroller{display:none!important}
   </header>
   <div id="scroller"><div id="pages"></div>
   </div>
+  <button class="bkArr" id="bkPrev" title="Previous pages" aria-label="Previous pages" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="bkArr" id="bkNext" title="Next pages" aria-label="Next pages" hidden><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   <div id="busy"><div>Working…</div></div>
  </main>
 </div>
@@ -426,6 +432,7 @@ const IC={lup:'<path d="M12 19V6M6 11l6-6 6 6"/>',ldown:'<path d="M12 5v13M6 13l
  shape:'<rect x="3" y="11" width="9" height="9" rx="1"/><circle cx="16.5" cy="8" r="4.5"/>',line:'<path d="M5 19L19 5"/>',arrow:'<path d="M5 19L19 5M10 5h9v9"/>',rect:'<rect x="4" y="6" width="16" height="12" rx="1"/>',ellipse:'<ellipse cx="12" cy="12" rx="9" ry="6.5"/>',
  laser:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',ldot:'<circle cx="12" cy="12" r="4.5" fill="currentColor"/>',ltrail:'<path d="M3 19c4 0 5-9 9-9 3 0 4 4 7 4"/><circle cx="19" cy="14" r="2.5" fill="currentColor"/>',
  v1:'<rect x="6" y="4" width="12" height="16" rx="1"/>',v2:'<rect x="2.5" y="5" width="8.5" height="14" rx="1"/><rect x="13" y="5" width="8.5" height="14" rx="1"/>',
+ vb:'<path d="M12 6.5C10 5 7 4.5 3.5 4.7v13.6C7 18 10 18.6 12 20c2-1.4 5-2 8.5-1.7V4.7C17 4.5 14 5 12 6.5zM12 6.5V20"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',bm:'<path d="M6 4h12v17l-6-4.5L6 21z"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
 const svg=n=>'<svg viewBox="0 0 24 24">'+IC[n]+'</svg>';
 const TOOLS=[['pen','Pen (P)'],['hl','Highlighter (H)'],['shape','Shapes (S)'],['eraser','Eraser (E)'],['lasso','Lasso: select and move (L)'],['laser','Laser pointer (K)'],['text','Text box (T)'],['sticker','Stickers (G)'],['hand','Move around (Space)']];
@@ -891,7 +898,7 @@ async function purgeNb(id){const nb=S.nbs[id];if(!nb)return;delete S.nbs[id];if(
 async function restorePage(nbId,pid){const nb=S.nbs[nbId];if(!nb||!nb.bin)return;const i=nb.bin.findIndex(b=>b.page.id===pid);if(i<0)return;const [b]=nb.bin.splice(i,1);
  let at=b.after?nb.pages.findIndex(p=>p.id===b.after)+1:0;if(b.after&&at===0)at=nb.pages.length;nb.pages.splice(at,0,b.page);pageNb[pid]=nbId;
  if(!S.ink[pid]||!(S.ink[pid].s.length||S.ink[pid].t.length||S.ink[pid].g?.length)){const i=inkOf(await B.inkDocs(pid));S.ink[pid]=i?inkCopy(i):{s:[],t:[]};if(i)lastRev[pid]=seenRev[pid]=i.rev}
- saveNb(nb);if(S.cur===nbId){renderPages();sheetOf(pid)?.scrollIntoView({block:'start'})}renderTrash()}
+ saveNb(nb);if(S.cur===nbId){renderPages();showPage(pid,{block:'start'})}renderTrash()}
 async function purgePage(nbId,pid){const nb=S.nbs[nbId];if(!nb||!nb.bin)return;const i=nb.bin.findIndex(b=>b.page.id===pid);if(i<0)return;const [b]=nb.bin.splice(i,1);saveNb(nb);
  try{for(const d of await B.inkDocs(pid))await B.del('ink_'+pid+'_'+d.k);if(b.page.asset&&!usedAssets(null,pid).has(b.page.asset))await B.delFile(b.page.asset)}catch(e){toast('Some parts could not be deleted: '+e.message)}delete S.ink[pid]}
 $('#title').addEventListener('change',()=>{const nb=S.nbs[S.cur];if(nb){nb.name=$('#title').value.trim()||'Untitled';saveNb(nb)}});
@@ -938,37 +945,85 @@ function onNbs(list){const seen=new Set(),seenF=new Set();
  if(S.cur&&(!S.nbs[S.cur]||nbHidden(S.nbs[S.cur])))openNb(null);
  else if(S.cur){const nb=S.nbs[S.cur];for(const p of nb.pages){pageNb[p.id]=S.cur;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}if(document.activeElement!==$('#title'))$('#title').value=nb.name;renderPages()}
  renderTrashBtn();if($('#panel').dataset.kind==='trash')renderTrash()}
-/* ---------- page layout: 1 page, or side by side (2 or 3 in a row) ----------
-   The choice lives in the notebook doc: nb.view={m:'side',n:2|3}, absent = 1 page. Phones and upright screens
+/* ---------- page layout: 1 page, side by side (2 or 3 in a row), or book ----------
+   The choice lives in the notebook doc: nb.view={m:'side',n:2|3} or {m:'book',cover}, absent = 1 page. Phones and upright screens
    always show 1 page. VW is the layout on screen now; it changes only in renderPages. */
 const GAP=22,VW={m:'one',n:1,key:'one'};
 const viewFits=()=>innerWidth>=900&&innerWidth>innerHeight&&Math.min(screen.width,screen.height)>=600;
-function viewOf(nb){const v=nb&&nb.view;if(!v||v.m!=='side'||!viewFits())return{m:'one',n:1,key:'one'};const n=v.n===3?3:2;return{m:'side',n,key:'side'+n}}
+function viewOf(nb){const v=nb&&nb.view;if(!v||!viewFits()||v.m!=='side'&&v.m!=='book')return{m:'one',n:1,key:'one'};if(v.m==='book')return{m:'book',n:2,cover:!!v.cover,key:v.cover?'bookc':'book'};const n=v.n===3?3:2;return{m:'side',n,key:'side'+n}}
 function setView(v){const nb=S.nbs[S.cur];if(!nb)return;if(v)nb.view=v;else delete nb.view;saveNb(nb);renderPages();renderView()}
 function renderView(){const b=$('#viewBtn'),v=VW,hide=!viewFits();if(b.hidden!==hide){b.hidden=hide;if(hide&&popEl&&popEl.id==='viewPop')closePop();fitBar()}
- b.innerHTML=svg(v.m==='side'?'v2':'v1');
- $('#viewPop').innerHTML=`<div class="psec"><div class="pcap">Page layout</div><div class="seg">${[['one','1 page'],['side','Side by side']].map(([k,l])=>`<button data-m="${k}" class="${v.m===k?'on':''}">${l}</button>`).join('')}</div></div>`+
-  (v.m==='side'?`<div class="psec"><div class="pcap">Pages in a row</div><div class="seg">${[2,3].map(n=>`<button data-n="${n}" class="${v.n===n?'on':''}">${n}</button>`).join('')}</div></div>`:'')}
+ b.innerHTML=svg({one:'v1',side:'v2',book:'vb'}[v.m]);
+ $('#viewPop').innerHTML=`<div class="psec"><div class="pcap">Page layout</div><div class="seg">${[['one','1 page'],['side','Side by side'],['book','Book']].map(([k,l])=>`<button data-m="${k}" class="${v.m===k?'on':''}">${l}</button>`).join('')}</div></div>`+
+  (v.m==='side'?`<div class="psec"><div class="pcap">Pages in a row</div><div class="seg">${[2,3].map(n=>`<button data-n="${n}" class="${v.n===n?'on':''}">${n}</button>`).join('')}</div></div>`:'')+
+  (v.m==='book'?`<div class="psec"><div class="pcap">First page alone, like a cover</div><div class="seg">${[['Off',0],['On',1]].map(([l,c])=>`<button data-cv="${c}" class="${+v.cover===c?'on':''}">${l}</button>`).join('')}</div></div>`:'')}
 $('#viewBtn').onclick=e=>{renderView();openPop($('#viewPop'),e.currentTarget)};
-$('#viewPop').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.n)setView({m:'side',n:+b.dataset.n});else if(b.dataset.m!==VW.m)setView(b.dataset.m==='side'?{m:'side',n:2}:null)};
+$('#viewPop').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.n)setView({m:'side',n:+b.dataset.n});else if(b.dataset.cv)setView({m:'book',cover:b.dataset.cv==='1'});else if(b.dataset.m!==VW.m)setView({side:{m:'side',n:2},book:{m:'book',cover:false}}[b.dataset.m])};
 // page width at 100% zoom: as many as asked for fit across the screen
-const baseW=()=>Math.min(($('#scroller').clientWidth-32-GAP*(VW.n-1))/VW.n,880);
+const baseW=()=>VW.m==='book'?BK.fitW(BK.s):Math.min(($('#scroller').clientWidth-32-GAP*(VW.n-1))/VW.n,880);
+/* Book: two touching pages ("a spread") that fit whole at 100% zoom, turned sideways. Only this spread and its
+   neighbours are shown; every page keeps its place in #pages, so the rest of the app finds pages as usual. */
+const BK={s:0,W:0,x:0,boxW:0,boxH:0,pid:null,t:0,then:null,
+ on:()=>VW.m==='book',fit:()=>VW.m==='book'&&S.zoom<=1,
+ of:i=>VW.cover?(i+1)>>1:i>>1,first:s=>VW.cover?2*s-1:2*s,
+ list(s){const a=BK.first(s),P=S.nbs[S.cur]?.pages||[];return[a,a+1].filter(i=>P[i])},
+ count(){const n=S.nbs[S.cur]?.pages.length||0;return n?BK.of(n-1)+1:0},
+ fitW(s){const P=S.nbs[S.cur]?.pages||[],q=Math.max(.2,...BK.list(s).map(i=>P[i].h/P[i].w));return Math.max(120,Math.floor(Math.min((scroller.offsetWidth-140)/2,(scroller.offsetHeight-72)/q)))},
+ // page sizes, each spread fitted by itself
+ size(){const P=S.nbs[S.cur].pages,secs=pages.children;BK.s=clamp(BK.s,0,Math.max(0,BK.count()-1));
+  for(let s=0,n=BK.count();s<n;s++){const W=Math.round(BK.fitW(s)*S.zoom);for(const i of BK.list(s)){const sec=secs[i],sh=sec.firstChild,H=Math.round(W*P[i].h/P[i].w);sh.style.width=sec.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',W/1000+'px');sec.style.setProperty('--sh',H+'px');sec._w=W;sec._h=H}}},
+ place(){const secs=pages.children,near=S.zoom<=1,cw=near?scroller.offsetWidth:scroller.clientWidth,ch=near?scroller.offsetHeight:scroller.clientHeight,hOf=s=>Math.max(0,...BK.list(s).map(i=>secs[i]._h));
+  const W=BK.W=Math.round(BK.fitW(BK.s)*S.zoom);BK.boxW=Math.max(cw,2*W+32);BK.boxH=Math.max(ch,hOf(BK.s)+72);BK.x=Math.floor((BK.boxW-2*W)/2);
+  pages.style.width=BK.boxW+'px';pages.style.height=BK.boxH+'px';
+  [...secs].forEach((sec,i)=>{const s=BK.of(i),d=s-BK.s;sec.classList.toggle('cur',!d);if(Math.abs(d)>1){sec.style.display='none';return}
+   const right=i!==BK.first(s),two=BK.list(s).length>1;sec.style.display='';sec.classList.toggle('lp',two&&!right);sec.classList.toggle('rp',two&&right);
+   sec.style.left=Math.floor((BK.boxW-2*sec._w)/2)+(right?sec._w:0)+d*BK.boxW+'px';sec.style.top=Math.max(12,Math.floor((BK.boxH-hOf(s)-48)/2))+'px'});
+  $('#bkPrev').disabled=!BK.s;$('#bkNext').disabled=BK.s>=BK.count()-1;$('#bkPrev').hidden=$('#bkNext').hidden=S.zoom>1},
+ // draw the spread, and its neighbours a moment later (not when zoomed in: big canvases)
+ mount(){const ids=s=>BK.list(s).map(i=>S.nbs[S.cur].pages[i].id),now=ids(BK.s),near=S.zoom<=1.2?[...ids(BK.s-1),...ids(BK.s+1)]:[],keep=new Set([...now,...near]);
+  for(const pid of [...mounted])if(!keep.has(pid))unmount(pid);now.forEach(mount);clearTimeout(BK.mt);BK.mt=setTimeout(()=>{if(BK.on()&&S.cur)for(const pid of near)mount(pid)},80)},
+ show(s){BK.done();s=clamp(s,0,Math.max(0,BK.count()-1));if(s===BK.s)return;BK.s=s;clearSel();clearStkSel();pickText(null,null);const a=document.activeElement;if(a&&a.classList.contains('tx'))a.blur();
+  BK.place();BK.mount();scroller.scrollLeft=scroller.scrollTop=0;BM.act=null;BM.render();updateCursor();drawLaser();updatePg()},
+ // sliding: --sx moves the spread with its neighbours; settle(d) ends it on the next (1), previous (-1) or same (0) spread
+ slide(x){pages.classList.add('sl');pages.style.setProperty('--sx',x+'px')},
+ settle(d){pages.classList.add('sl');void pages.offsetWidth;pages.classList.add('an');BK.slide(-d*BK.boxW);BK.then=()=>{pages.classList.remove('sl','an');pages.style.removeProperty('--sx');if(d)BK.show(BK.s+d)};clearTimeout(BK.t);BK.t=setTimeout(BK.done,230)},
+ done(){clearTimeout(BK.t);const f=BK.then;BK.then=null;f&&f()},
+ has:d=>BK.s+d>=0&&BK.s+d<BK.count(),
+ turn(d){if(!BK.on()||S.drawing||gesture)return;BK.done();if(!BK.has(d))return;S.at=null;if(BK.fit())BK.settle(d);else BK.show(BK.s+d)},
+ // two fingers at 100%: sideways turns the page, anything that looks like a pinch becomes a normal zoom
+ swipe(ids,P){const m=()=>{const [a,b]=P();return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:null},o=m();let on=false,dx=0,v=0,lt=performance.now(),raf=0;
+  // once per frame, so both fingers have moved (each reports by itself)
+  const g=gesture={ids,move(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(gesture===g)step()})},end};
+  function step(){const q=m();if(!q)return;const x=q.x-o.x;
+    if(!on){if(Math.abs(q.d-o.d)>Math.max(24,o.d*.1)){startPinch(true);return}if(Math.abs(x)<12||Math.abs(x)<Math.abs(q.y-o.y))return;on=true}
+    const now=performance.now();if(now>lt){v=.6*v+.4*(x-dx)/(now-lt);lt=now}dx=x;BK.slide(BK.has(x<0?1:-1)?x:x*.25)}
+  function end(e){if(!on)return;const d=dx<0?1:-1,quick=performance.now()-lt<80&&Math.abs(v)>.4&&v*dx>0,go=e.type!=='pointercancel'&&BK.has(d)&&(quick||Math.abs(dx)>BK.boxW*.18);if(go)S.at=null;BK.settle(go?d:0)}},
+ // touchpad: a sideways two-finger scroll turns one spread; what follows (the pad's own momentum) is ignored until it stops or speeds up again
+ wheel(e){if(!BK.fit()||e.ctrlKey||e.metaKey||Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;e.preventDefault();const w=BK.wh||(BK.wh={t:0,acc:0,lock:0,last:0}),now=performance.now(),x=e.deltaX*(e.deltaMode?16:1),a=Math.abs(x);
+  if(now-w.t>150){w.acc=0;w.lock=0}w.t=now;if(w.lock){if(now-w.lock>350&&a>w.last+12){w.lock=0;w.acc=0}else{w.last=a;return}}w.last=a;w.acc+=x;if(Math.abs(w.acc)>50){w.lock=now;BK.turn(w.acc>0?1:-1)}}};
+$('#bkPrev').onclick=()=>BK.turn(-1);$('#bkNext').onclick=()=>BK.turn(1);
+const zMin=()=>BK.on()?1:.25;
+// bring a page on screen (scrollIntoView, after opening its spread in Book)
+function showPage(pid,o){const i=S.nbs[S.cur]?.pages.findIndex(p=>p.id===pid)??-1;if(i<0)return;if(BK.on()){S.at=pid;BK.show(BK.of(i));updatePg();if(BK.fit())return}sheetOf(pid)?.scrollIntoView(o)}
 function renderPages(force){const nb=S.nbs[S.cur];if(!nb)return;const v=viewOf(nb),turn=v.key!==VW.key,at=turn&&!force?curPage():-1,sig=JSON.stringify(nb.pages)+v.key;if(!force&&sig===pageSig){BM.render();return}pageSig=sig;
- if(turn)Object.assign(VW,v);io.disconnect();mounted.clear();
+ if(v.m==='book'){if(VW.m!=='book')VW.z1=S.zoom;if(force||VW.m!=='book')S.zoom=1}else if(VW.m==='book')S.zoom=VW.z1;// Book has its own zoom and opens at 100%
+ if(turn)Object.assign(VW,v);BK.done();if(BK.on()){const i=force?0:nb.pages.findIndex(p=>p.id===BK.pid);if(i>=0)BK.s=BK.of(i)}io.disconnect();mounted.clear();
  $('#pages').innerHTML=nb.pages.map((p,i)=>`<section class="page" data-id="${esc(p.id)}"><div class="sheet${p.type==='blank'&&p.paper!=='plain'?' paper-'+esc(p.paper):''}${p.type==='pdf'?' pdf':''}${DK.on(p)?' dk':''}"></div><div class="pfoot"><span>Page ${i+1} of ${nb.pages.length}${p.type==='pdf'?' · PDF page '+(+p.n):p.type==='img'?' · photo':''}<span class="dkinfo">${DK.info(p)}</span></span>${S.hidden.has(p.id)?`<button data-a="hide" title="Drawings are hidden. Tap to show them">${svg('eyeoff')}<span class="hide-s">Drawings hidden</span></button>`:''}<button data-a="bm" aria-label="Bookmark">${svg('bm')}</button><button data-a="menu" aria-label="Page options">${svg('more')}</button></div></section>`).join('');
- layout();for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);if(at>=0)goPage(at+1);renderView();updatePg()}
+ layout();if(!BK.on())for(const el of $('#pages').querySelectorAll('.sheet'))io.observe(el);if(at>=0)goPage(at+1);renderView();updatePg()}
 function layout(){return mTimed('layout',layout0)}
 function layout0(){const nb=S.nbs[S.cur];if(!nb)return;updateCursor();$('#zoomv').textContent=Math.round(S.zoom*100)+'%';
  const P=$('#pages'),W=Math.round(baseW()*S.zoom),side=VW.m==='side',pad=side?Math.max(16,Math.floor((P.parentNode.clientWidth-W*VW.n-GAP*(VW.n-1))/2)):0,byId=new Map(nb.pages.map(p=>[p.id,p]));
- P.classList.toggle('side',side);P.style.setProperty('--cols',VW.n);P.style.paddingLeft=P.style.paddingRight=side?pad+'px':'';VW.W=W;VW.pad=pad;
- for(const sec of P.children){const p=byId.get(sec.dataset.id);if(!p)continue;const H=Math.round(W*p.h/p.w);const sh=sec.firstChild;sh.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',(W/1000)+'px');sec.style.width=W+'px'}
+ P.classList.toggle('side',side);P.style.setProperty('--cols',VW.n);P.style.paddingLeft=P.style.paddingRight=side?pad+'px':'';VW.pad=pad;
+ P.classList.toggle('book',BK.on());if(BK.on()){BK.size();BK.place()}else{P.style.width=P.style.height='';$('#bkPrev').hidden=$('#bkNext').hidden=true}
+ if(!BK.on())for(const sec of P.children){const p=byId.get(sec.dataset.id);if(!p)continue;const H=Math.round(W*p.h/p.w);const sh=sec.firstChild;sh.style.width=W+'px';sh.style.height=H+'px';sh.style.setProperty('--u',(W/1000)+'px');sec.style.width=W+'px'}
  BM.render();
  for(const pid of mounted){const sh=sheetOf(pid);if(sh){sizeInk(pid);drawInk(pid);renderTexts(pid);renderStks(pid)}}
+ if(BK.on())BK.mount();
  clearTimeout(layout.t);layout.t=setTimeout(()=>{for(const pid of mounted){const p=pageById(pid);if(p&&p.type==='pdf')renderPdf(p)}},300)}
 const pageById=pid=>S.nbs[S.cur]?.pages.find(p=>p.id===pid);
 const sheetOf=pid=>{const s=$('#pages').querySelector(`.page[data-id="${CSS.escape(pid)}"]`);return s&&s.firstChild};
 const mounted=new Set();
-const io=new IntersectionObserver(es=>{for(const e of es){const pid=e.target.parentNode.dataset.id;if(e.isIntersecting)mount(pid);else unmount(pid)}},{root:$('#scroller'),rootMargin:'1200px 0px'});
+const io=new IntersectionObserver(es=>{if(BK.on())return;for(const e of es){const pid=e.target.parentNode.dataset.id;if(e.isIntersecting)mount(pid);else unmount(pid)}},{root:$('#scroller'),rootMargin:'1200px 0px'});
 function canvasK(W,H){return Math.min(Math.min(devicePixelRatio||1,2),Math.sqrt(9e6/(W*H)))}
 function mount(pid){const p=pageById(pid),sh=sheetOf(pid);if(!p||!sh||mounted.has(pid))return;mounted.add(pid);
  if(p.type==='img'){const im=document.createElement('img');im.alt='';im.draggable=false;const set=u=>im.src=u;const u=B.url(p.asset);if(u)set(u);else B.prep(p.asset).then(set);sh.appendChild(im)}
@@ -1043,7 +1098,7 @@ function histBtns(){$('#undo').disabled=!S.hist.length;$('#redo').disabled=!S.fu
 function undoRedo(back){const from=back?S.hist:S.fut,to=back?S.fut:S.hist;const h=from.pop();if(!h)return;to.push(h);const st=back?h.before:h.after;
  const old=S.ink[h.pid]?.s||[],oldSet=new Set(old),newSet=new Set(st.s);let bx=null;for(const x of old)if(!newSet.has(x))bx=joinBox(bx,strokeBox(x));for(const x of st.s)if(!oldSet.has(x))bx=joinBox(bx,strokeBox(x));
  S.ink[h.pid]=inkCopy(st);if(S.sel&&S.sel.pid===h.pid)sheetOf(h.pid)?.querySelector('.selbox')?.remove();S.sel=null;if(bx)drawInkRect(h.pid,bx);renderTexts(h.pid);renderStks(h.pid);markDirty(h.pid);histBtns();
- const sh=sheetOf(h.pid);if(sh){const r=sh.getBoundingClientRect(),sr=$('#scroller').getBoundingClientRect();if(r.bottom<sr.top||r.top>sr.bottom||r.right<sr.left||r.left>sr.right)sh.scrollIntoView({block:'center',inline:'center'})}}
+ const sh=sheetOf(h.pid);if(sh){const r=sh.getBoundingClientRect(),sr=$('#scroller').getBoundingClientRect();if(r.bottom<sr.top||r.top>sr.bottom||r.right<sr.left||r.left>sr.right)showPage(h.pid,{block:'center',inline:'center'})}}
 $('#undo').onclick=()=>undoRedo(true);$('#redo').onclick=()=>undoRedo(false);
 
 const ptrs=new Map();let gesture=null;
@@ -1051,6 +1106,7 @@ function localPt(e,r){return[(e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*1
 const pres=e=>e.pointerType==='pen'&&S.pressure?(e.pressure||.5):.5;
 const pages=$('#pages'),scroller=$('#scroller');
 pages.addEventListener('pointerdown',e=>{
+ if(BK.then)BK.done();// a page turn still sliding: finish it first
  if(BM.act&&BM.act.drag&&e.pointerType==='touch'){e.preventDefault();return}// picking a bookmark: the finger owns the screen until it lifts
  const sh=e.target.closest('.sheet');ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.pointerType});
  if(sh&&VW.n>1&&S.at!==sh.parentNode.dataset.id){S.at=sh.parentNode.dataset.id;updatePg()}
@@ -1084,10 +1140,10 @@ function startPan(e){pages.setPointerCapture?.(e.pointerId);let vx=0,vy=0,lt=per
  gesture={ids:[e.pointerId],move(ev){const p=ptrs.get(ev.pointerId);if(!p)return;const dx=p.x-p.px,dy=p.y-p.py,now=performance.now(),dt=Math.max(1,now-lt);lt=now;
    scroller.scrollLeft-=dx;scroller.scrollTop-=dy;vx=.8*vx+.2*(dx/dt);vy=.8*vy+.2*(dy/dt)},
   end(){if(performance.now()-lt>80)return;let last=performance.now();const step=t=>{const dt=t-last;last=t;scroller.scrollLeft-=vx*dt;scroller.scrollTop-=vy*dt;vx*=Math.pow(.995,dt);vy*=Math.pow(.995,dt);if(Math.hypot(vx,vy)>.02)startPan.raf=requestAnimationFrame(step)};startPan.raf=requestAnimationFrame(step)}}}
-function startPinch(){cancelAnimationFrame(startPan.raf);const ids=[...ptrs.entries()].filter(([,p])=>p.t==='touch').slice(0,2).map(([i])=>i);const P=()=>ids.map(i=>ptrs.get(i)).filter(Boolean);
+function startPinch(zoom){cancelAnimationFrame(startPan.raf);const ids=[...ptrs.entries()].filter(([,p])=>p.t==='touch').slice(0,2).map(([i])=>i);const P=()=>ids.map(i=>ptrs.get(i)).filter(Boolean);if(BK.fit()&&zoom!==true)return BK.swipe(ids,P);
  const [a,b]=P();const d0=Math.hypot(a.x-b.x,a.y-b.y)||1,sr=scroller.getBoundingClientRect();let mx0=(a.x+b.x)/2-sr.left,my0=(a.y+b.y)/2-sr.top,r=1,mx=mx0,my=my0;
  const ox=scroller.scrollLeft+mx0,oy=scroller.scrollTop+my0,geo=zoomGeo(ox,oy);pages.style.transformOrigin=ox+'px '+oy+'px';pages.style.willChange='transform';
- gesture={ids,move(){const q=P();if(q.length<2)return;r=clamp(Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y)/d0,.5/S.zoom,4/S.zoom);mx=(q[0].x+q[1].x)/2-sr.left;my=(q[0].y+q[1].y)/2-sr.top;
+ gesture={ids,move(){const q=P();if(q.length<2)return;r=clamp(Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y)/d0,Math.max(.5,zMin())/S.zoom,4/S.zoom);mx=(q[0].x+q[1].x)/2-sr.left;my=(q[0].y+q[1].y)/2-sr.top;
    applyZoomT(geo,r,mx-mx0,my-my0);mAdd('zoomev',0)},
   end(){const a=anchorAt(sr.left+mx,sr.top+my);pages.style.transform='';pages.style.willChange='';setZoom(S.zoom*r,true);restoreAnchor(a)}}}
 
@@ -1228,7 +1284,7 @@ let lzMap=null;
 function lzSheet(pid){return pid==null?null:pages.querySelector(`.page[data-id="${CSS.escape(pid)}"] .sheet`)}
 function lzView(pid){if(lzMap)return lzMap(pid);const sh=lzSheet(pid);if(!sh)return null;const r=sh.getBoundingClientRect();return r.width?{u:r.width/1000,x:r.left,y:r.top}:null}
 // the sheet at (or closest to) a screen point
-function sheetNear(x,y){let best=null,bd=1/0;for(const sh of pages.querySelectorAll('.sheet')){const r=sh.getBoundingClientRect(),d=Math.hypot(x<r.left?r.left-x:x>r.right?x-r.right:0,y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);if(d<bd){bd=d;best=[sh,r]}if(d===0)break}return best}
+function sheetNear(x,y){let best=null,bd=1/0;for(const sh of pages.querySelectorAll(BK.on()?'.cur>.sheet':'.sheet')){const r=sh.getBoundingClientRect(),d=Math.hypot(x<r.left?r.left-x:x>r.right?x-r.right:0,y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);if(d<bd){bd=d;best=[sh,r]}if(d===0)break}return best}
 function lzAnchor(e){let sh=e.target.closest&&e.target.closest('.sheet');if(!sh)sh=sheetNear(e.clientX,e.clientY)?.[0];return sh?.closest('.page')?.dataset.id??null}
 const toPg=(v,x,y)=>v?[(x-v.x)/v.u,(y-v.y)/v.u]:[x,y];
 const toScr=(v,x,y)=>v?[v.x+x*v.u,v.y+y*v.u]:[x,y];
@@ -1355,11 +1411,11 @@ $('#colors').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const
 $('#sizes').onclick=e=>{const b=e.target.closest('[data-s]');if(b){S.sz[S.tool]=+b.dataset.s;renderTools();if(S.tool==='text')styleText('s',SIZES.text[+b.dataset.s])}};
 function setPenOnly(v){S.penOnly=v;ls.set('penOnly',v);renderTools()}
 $('#pencilBtn').onclick=()=>{setPenOnly(!S.penOnly);toast(S.penOnly?'Pen only: fingers scroll and zoom, only the pen draws.':'Fingers and mouse draw too. Use two fingers to scroll.')};
-function setZoom(z,keep){const old=S.zoom;S.zoom=clamp(Math.round(z*100)/100,.25,4);ls.set('zoom',S.zoom);if(!keep){const f=S.zoom/old,sc=scroller,cy=sc.scrollTop+sc.clientHeight/2;layout();sc.scrollTop=cy*f-sc.clientHeight/2}else layout()}
+function setZoom(z,keep){const old=S.zoom;S.zoom=clamp(Math.round(z*100)/100,zMin(),4);if(!BK.on())ls.set('zoom',S.zoom);if(!keep){const f=S.zoom/old,sc=scroller,cy=sc.scrollTop+sc.clientHeight/2,fx=(sc.scrollLeft+sc.clientWidth/2-BK.x)/(2*BK.W);layout();sc.scrollTop=cy*f-sc.clientHeight/2;if(BK.on())sc.scrollLeft=BK.x+fx*2*BK.W-sc.clientWidth/2}else layout()}
 $('#zin').onclick=()=>setZoom((Math.floor(Math.round(S.zoom*100)/25)+1)*.25);$('#zout').onclick=()=>setZoom((Math.ceil(Math.round(S.zoom*100)/25)-1)*.25);
 // keep the page spot under (cx,cy) in place across a real zoom change
 // Sideways during a zoom: a page narrower than the screen stays centred; a wider one follows the zoom point but never past its edges (where scrolling can't go). So nothing snaps when the zoom ends.
-function zoomGeo(ox,oy){const sh=pages.querySelector('.sheet'),pr=pages.getBoundingClientRect(),r=sh?sh.getBoundingClientRect():pr;return{ox,oy,sl:scroller.scrollLeft,st:scroller.scrollTop,pl:r.left-pr.left,W0:VW.n*r.width+GAP*(VW.n-1),H0:pages.scrollHeight}}
+function zoomGeo(ox,oy){if(BK.on())return{ox,oy,sl:scroller.scrollLeft,st:scroller.scrollTop,pl:BK.x,W0:2*BK.W,H0:BK.boxH};const sh=pages.querySelector('.sheet'),pr=pages.getBoundingClientRect(),r=sh?sh.getBoundingClientRect():pr;return{ox,oy,sl:scroller.scrollLeft,st:scroller.scrollTop,pl:r.left-pr.left,W0:VW.n*r.width+GAP*(VW.n-1),H0:pages.scrollHeight}}
 // The browser may clamp the scroll position while the content is shrunk, so work from the live scroll values.
 function zoomT(g,r,dx,dy){const cw=scroller.clientWidth,ch=scroller.clientHeight,sl=scroller.scrollLeft,st=scroller.scrollTop;
  const W=g.W0*r,bx=-sl+g.ox+(g.pl-g.ox)*r,L=W+32<=cw?(cw-W)/2:clamp(bx+dx+(sl-g.sl),cw-16-W,16);
@@ -1369,9 +1425,10 @@ function anchorAt(cx,cy){const best=sheetNear(cx,cy);if(!best)return null;const 
 function restoreAnchor(a){if(!a||!a.sh.isConnected)return;const r=a.sh.getBoundingClientRect();scroller.scrollLeft+=r.left+a.fx*r.width-a.cx;scroller.scrollTop+=r.top+a.fy*r.height-a.cy}
 // Touchpad pinch / Ctrl+wheel: like a touch pinch, scale on the graphics chip while zooming, resize once when it stops
 let wz=null;
+scroller.addEventListener('wheel',e=>BK.wheel(e),{passive:false});
 scroller.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();mAdd('zoomev',0);
  if(!wz){const sr=scroller.getBoundingClientRect(),mx=e.clientX-sr.left,my=e.clientY-sr.top,ox=scroller.scrollLeft+mx,oy=scroller.scrollTop+my;pages.style.transformOrigin=ox+'px '+oy+'px';pages.style.willChange='transform';wz={r:1,mx,my,ox,oy,t:0,cx:e.clientX,cy:e.clientY,geo:zoomGeo(ox,oy)}}
- wz.r=clamp(wz.r*Math.exp(-e.deltaY*.01),.25/S.zoom,4/S.zoom);applyZoomT(wz.geo,wz.r,0,0);clearTimeout(wz.t);wz.t=setTimeout(endWheelZoom,350)},{passive:false});
+ wz.r=clamp(wz.r*Math.exp(-e.deltaY*.01),zMin()/S.zoom,4/S.zoom);applyZoomT(wz.geo,wz.r,0,0);clearTimeout(wz.t);wz.t=setTimeout(endWheelZoom,350)},{passive:false});
 function endWheelZoom(){const w=wz;if(!w)return;wz=null;const a=anchorAt(w.cx,w.cy);pages.style.transform='';pages.style.willChange='';setZoom(S.zoom*w.r,true);restoreAnchor(a)}
 let spaceTool=null;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classList.contains('show'))return closePanel();if(G.el.classList.contains('show')){if(e.key==='Escape')closeGrid();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();return openSearch()}
@@ -1382,15 +1439,17 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classLi
  else if((k==='delete'||k==='backspace')&&S.ssel){pages.querySelector('.stkbar [data-k="del"]')?.click()}
  else if(k==='escape'&&S.ssel)clearStkSel();
  else if((k==='delete'||k==='backspace')&&S.sel){pages.querySelector('.selbox [data-s="del"]')?.click()}
+ else if(BK.on()&&(k==='arrowright'||k==='pagedown'||k==='arrowleft'||k==='pageup')){e.preventDefault();BK.turn(k==='arrowright'||k==='pagedown'?1:-1)}
  else{const m={k:'laser',p:'pen',h:'hl',s:'shape',e:'eraser',l:'lasso',t:'text',g:'sticker'}[k];if(m)setTool(m)}});
 document.addEventListener('keyup',e=>{if(e.key===' '&&spaceTool){setTool(spaceTool);spaceTool=null}});
 // the last page whose top is above 40% of the screen (pages are in order, so a binary search)
-function curPage(){const secs=$('#pages').children,sr=scroller.getBoundingClientRect(),mid=sr.top+sr.height*.4;let lo=0,hi=secs.length-1;
+function curPage(){if(BK.on()){const L=BK.list(BK.s),j=S.nbs[S.cur].pages.findIndex(p=>p.id===S.at);return L.includes(j)?j:L[0]??0}
+ const secs=$('#pages').children,sr=scroller.getBoundingClientRect(),mid=sr.top+sr.height*.4;let lo=0,hi=secs.length-1;
  while(lo<hi){const m=(lo+hi+1)>>1;if(secs[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1}lo=Math.max(0,lo);
  if(VW.n>1){lo-=lo%VW.n;const j=S.nbs[S.cur].pages.findIndex(p=>p.id===S.at);if(j>=lo&&j<lo+VW.n)return j}return lo}// in a row: the page last touched, else the first one
-function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();if(!updatePg.t||Date.now()-updatePg.t>800){updatePg.t=Date.now();ls.set('pos',{nb:S.cur,i:ci})}else{clearTimeout(updatePg.tt);updatePg.tt=setTimeout(()=>ls.set('pos',{nb:S.cur,i:curPage()}),900)}$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
+function updatePg(){const nb=S.nbs[S.cur];if(!nb)return;const ci=curPage();BK.pid=nb.pages[ci]?.id;if(!updatePg.t||Date.now()-updatePg.t>800){updatePg.t=Date.now();ls.set('pos',{nb:S.cur,i:ci})}else{clearTimeout(updatePg.tt);updatePg.tt=setTimeout(()=>ls.set('pos',{nb:S.cur,i:curPage()}),900)}$('#pgTot').textContent='/ '+nb.pages.length;if(document.activeElement!==$('#pgIn'))$('#pgIn').value=ci+1}
 scroller.addEventListener('scroll',()=>{if(!updatePg.raf)updatePg.raf=requestAnimationFrame(()=>{updatePg.raf=0;updatePg()})},{passive:true});
-function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);S.at=nb.pages[n-1]?.id;const sec=$('#pages').children[n-1];if(sec){const r=sec.getBoundingClientRect(),sr=scroller.getBoundingClientRect();scroller.scrollTop+=r.top-sr.top-12;if(VW.n>1&&(r.left<sr.left||r.right>sr.right))scroller.scrollLeft+=r.left-sr.left-16}$('#pgIn').value=n}
+function goPage(n){const nb=S.nbs[S.cur];if(!nb)return;n=clamp(Math.round(n)||1,1,nb.pages.length);S.at=nb.pages[n-1]?.id;if(BK.on()){BK.show(BK.of(n-1));updatePg()}const sec=$('#pages').children[n-1];if(sec){const r=sec.getBoundingClientRect(),sr=scroller.getBoundingClientRect();scroller.scrollTop+=r.top-sr.top-12;if(VW.n>1&&(r.left<sr.left||r.right>sr.right))scroller.scrollLeft+=r.left-sr.left-16}$('#pgIn').value=n}
 /* ---------- BOOKMARKS: sticky-note tabs on the right edge of every page ----------
    nb.bm=[{id,pid,name,c}] lives in the notebook doc, so it syncs with it. Every page (side by side: the last one in each row) shows the whole set
    (in page order), tucked behind its right edge in the desk margin, so the tabs move and zoom with the pages.
@@ -1401,11 +1460,11 @@ const BM={act:null,raf:0,
  // tab size and spacing in screen px for a sheet of W x H
  geo(W,H,n){const u=W/1000;let h=clamp(46*u,20,40),gap=h+Math.max(5,9*u);const top=Math.max(14,46*u),room=H-top-20;if(n*gap>room){gap=Math.max(8,room/n);h=Math.min(h,Math.max(6,gap-3))}return{h,gap,top}},
  render(){const nb=S.nbs[S.cur];if(!nb)return;const L=BM.list(),sig=JSON.stringify(L)+'|'+scroller.clientWidth,mine=new Map(L.map(b=>[b.pid,b])),secs=[...pages.children],cols=VW.n;
-  secs.forEach((sec,i)=>{const sh=sec.firstChild;if(!sh)return;const col=i%cols,row=secs.slice(i-col,i+1).map(x=>x.dataset.id),last=col===cols-1||i===secs.length-1;const W=parseFloat(sh.style.width)||0,H=parseFloat(sh.style.height)||0;
+  secs.forEach((sec,i)=>{const sh=sec.firstChild;if(!sh)return;const col=i%cols,bk=BK.on(),L2=bk?BK.list(BK.s):null,row=(bk?L2.map(j=>secs[j]):secs.slice(i-col,i+1)).map(x=>x.dataset.id),last=bk?i===L2.at(-1):col===cols-1||i===secs.length-1;const W=parseFloat(sh.style.width)||0,H=parseFloat(sh.style.height)||0;
    let z=sec.querySelector(':scope>.bmz');if(!L.length||!last){z&&z.remove();}
    else{if(!z){z=document.createElement('div');z.className='bmz';sec.appendChild(z)}
     // the desk space to the right of the page (never wider than what is free, so the tabs add no sideways scrolling)
-    const room=Math.max(10,cols>1?scroller.clientWidth-VW.pad-(col+1)*W-col*GAP-2:Math.floor((scroller.clientWidth-W)/2)-2);const g=BM.geo(W,H,L.length);
+    const room=Math.max(10,bk?BK.boxW-parseFloat(sec.style.left)-W-2:cols>1?scroller.clientWidth-VW.pad-(col+1)*W-col*GAP-2:Math.floor((scroller.clientWidth-W)/2)-2);const g=BM.geo(W,H,L.length);
     z.style.width=room+'px';z.style.height=H+'px';z._room=room;z._g=g;
     const key=[sig,W,H,room,row].join('|');if(z._key!==key){z._key=key;
      z.innerHTML=L.map((b,k)=>`<div class="bmtab${row.includes(b.pid)?' own':''}" data-pid="${esc(b.pid)}" title="${esc(b.name)}" style="top:${(g.top+k*g.gap).toFixed(1)}px;height:${g.h.toFixed(1)}px;font-size:${clamp(g.h*.4,11,15).toFixed(1)}px;background:var(--bm${(+b.c||0)%6})"><span>${esc(b.name)}</span></div>`).join('');
@@ -1479,7 +1538,7 @@ new ResizeObserver(()=>{if(S.cur){clearTimeout(layout.r);layout.r=setTimeout(()=
 const blankPage=paper=>({id:uid(),type:'blank',paper,w:1000,h:1414});
 function addPages(list,where){const nb=S.nbs[S.cur];if(typeof where==='string')where={after:where};let i=nb.pages.length;
  if(where&&where.after){const j=nb.pages.findIndex(p=>p.id===where.after);if(j>=0)i=j+1}else if(where&&where.before){const j=nb.pages.findIndex(p=>p.id===where.before);if(j>=0)i=j}
- nb.pages.splice(i,0,...list);for(const p of list){pageNb[p.id]=nb.id;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}saveNb(nb);renderPages();if(G.el.classList.contains('show')){renderGrid();return}const sh=sheetOf(list[0].id);sh&&sh.scrollIntoView({block:'start',behavior:'smooth'})}
+ nb.pages.splice(i,0,...list);for(const p of list){pageNb[p.id]=nb.id;S.ink[p.id]=S.ink[p.id]||{s:[],t:[]}}saveNb(nb);renderPages();if(G.el.classList.contains('show')){renderGrid();return}showPage(list[0].id,{block:'start',behavior:'smooth'})}
 const copyInk=pid=>{const i=S.ink[pid]||{s:[],t:[]};return{s:i.s.map(x=>({...x,id:uid()})),t:i.t.map(x=>({...x,id:uid()})),g:(i.g||[]).map(x=>({...x,id:uid()}))}};
 function defaultWhere(){const nb=S.nbs[S.cur];if(!nb||S.addAtEnd||!nb.pages.length)return null;return{after:nb.pages[curPage()].id}}
 function pickInto(kind,where){S.insertAt=where;$(kind==='pdf'?'#pdfIn':'#imgIn').click()}
@@ -1497,14 +1556,14 @@ function toPage(anchor,pids,move,done){if(typeof pids==='string')pids=[pids];con
  menu(anchor,[[(move?'Move ':'Copy ')+what+' to:',null],...others.map(T=>[T.name||'Untitled',()=>{
   if(move){flush();for(const p of list){nb.pages.splice(nb.pages.indexOf(p),1);T.pages.push(p);pageNb[p.id]=T.id;markDirty(p.id)}dropHist(new Set(pids));saveNb(nb);saveNb(T);renderPages()}
   else{for(const p of list)T.pages.push(dupPage(p,T.id));saveNb(T)}
-  done&&done();toast((move?'Moved ':'Copied ')+(list.length>1?list.length+' pages ':'')+'to the end of “'+(T.name||'Untitled')+'”.',['Open',()=>{closeGrid();openNb(T.id);const last=S.nbs[T.id].pages.at(-1);setTimeout(()=>sheetOf(last.id)?.scrollIntoView({block:'start'}),50)}])}])])}
+  done&&done();toast((move?'Moved ':'Copied ')+(list.length>1?list.length+' pages ':'')+'to the end of “'+(T.name||'Untitled')+'”.',['Open',()=>{closeGrid();openNb(T.id);const last=S.nbs[T.id].pages.at(-1);setTimeout(()=>showPage(last.id,{block:'start'}),50)}])}])])}
 pages.addEventListener('click',e=>{const b=e.target.closest('.pfoot button');if(!b)return;const pid=b.closest('.page').dataset.id,nb=S.nbs[S.cur],i=nb.pages.findIndex(p=>p.id===pid),p=nb.pages[i];if(!p)return;
  const hide=()=>{S.hidden.has(pid)?S.hidden.delete(pid):S.hidden.add(pid);pageSig='';renderPages()};
  if(b.dataset.a==='hide')return hide();
  if(b.dataset.a==='bm')return BM.edit(b,pid);
  const [up,down]=VW.n>1?['before','after']:['above','below'];
  const paperMenu=where=>menu(b,[['Paper for the new page:',null],...PAPERS.map(([k,l])=>[l,()=>addPages([blankPage(k)],where)])]);
- const mv=j=>{[nb.pages[i],nb.pages[j]]=[nb.pages[j],nb.pages[i]];saveNb(nb);renderPages();sheetOf(pid)?.scrollIntoView({block:'nearest'})};
+ const mv=j=>{[nb.pages[i],nb.pages[j]]=[nb.pages[j],nb.pages[i]];saveNb(nb);renderPages();showPage(pid,{block:'nearest'})};
  menu(b,[['Add page '+up+'…',()=>paperMenu({before:pid})],['Add page '+down+'…',()=>paperMenu({after:pid})],
   ['Insert PDF '+up+'…',()=>pickInto('pdf',{before:pid})],['Insert PDF '+down+'…',()=>pickInto('pdf',{after:pid})],
   ['Insert photos '+up+'…',()=>pickInto('img',{before:pid})],['Insert photos '+down+'…',()=>pickInto('img',{after:pid})],null,
@@ -1718,7 +1777,7 @@ function runSearch(){if(P.dataset.kind!=='search')return;const body=P.querySelec
    if(p.type==='pdf'){const v=pdfTV[p.asset];if(v&&v.pages[p.n-1]){const pg=v.pages[p.n-1],h=findAll(pg.str,nq);if(h.length)results.push({nb,p,i,kind:'pdf',hits:h,html:snippet(pg.str.replace(/\n/g,' '),h[0][0],h[0][1])+(h.length>1?` <small>(${h.length} matches)</small>`:'')})}}})}
  body.innerHTML=note+(results.length?results.slice(0,300).map((r,k)=>`<button class="res" data-k="${k}"><small>${esc(r.nb.name||'Untitled')}${r.p?' · Page '+(r.i+1)+(r.kind==='pdf'?' · PDF':' · text box'):' · notebook'}</small><span>${r.html}</span></button>`).join(''):(indexing||!inkCache?'<p class="pnote">Searching…</p>':'<p class="pnote">No matches.</p>'))}
 P.addEventListener('click',e=>{const b=e.target.closest('.res');if(!b)return;const r=results[+b.dataset.k];if(!r)return;closePanel();if(S.cur!==r.nb.id)openNb(r.nb.id);if(!r.p)return;
- const sh=sheetOf(r.p.id);if(!sh)return;sh.scrollIntoView({block:'center'});
+ const sh=sheetOf(r.p.id);if(!sh)return;showPage(r.p.id,{block:'center'});
  if(r.kind==='text'){setTimeout(()=>{const el=sh.querySelector(`.tbox[data-id="${CSS.escape(r.tid)}"]`);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');el.scrollIntoView({block:'center'})}},250)}
  if(r.kind==='pdf'){const pg=pdfTV[r.p.asset].pages[r.p.n-1],H=1000*r.p.h/r.p.w;sh.querySelectorAll('.hit').forEach(x=>x.remove());let first=null;
   for(const [s0,len] of r.hits)for(const it of pg.items)if(it[4]<s0+len&&it[5]>s0){const a=Math.max(0,s0-it[4]),bb=Math.min(it[5]-it[4],s0+len-it[4]),f=it[2]/Math.max(1,it[5]-it[4]);
